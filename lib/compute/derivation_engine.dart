@@ -2372,7 +2372,12 @@ const String kAnalyticsPin = 'e3836c21cf677ec6610123b387a362be41088505';
 // parseV24Status (the v24 tail) and the Polar Loop file protocol (#111), without
 // the huami start-date and gen5 type-gate changes that landed on main after it.
 // Gen4 skin temperature moves to its u16@72 in this bump: see kAlgoVersion 146.
-const String kProtocolPin = 'd05b4dfb2c23fae2574e31f380ce1aa256efc010';
+// REPIN @ 27fc867: ztr55/protocol oura/ring5-sync (fork), three Oura commits
+// on top of d05b4df: packed notifications, capabilities/bundling/0x1f
+// notifications, extended history download. NO kAlgoVersion bump: additions
+// only, read at ingest by the Oura adapter; no existing decoder changed and no
+// derivation reads anything new. WHOOP output unchanged.
+const String kProtocolPin = '27fc867fed6fb6bd125aa3a9f43c8b453f0f906d';
 
 // Fold idempotency, the minimum-nights warm-up, and legacy-payload handling
 // all live in SleepProfilePolicy (pure, unit-tested) — see

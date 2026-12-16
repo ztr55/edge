@@ -49,7 +49,9 @@ dependencies:
   # heads where possible — a deleted branch can orphan a PR-branch SHA.
   openstrap_protocol:
     git:
-      url: https://github.com/OpenStrap/protocol.git
+      # FORK (not for upstream): ztr55/protocol carries the Oura Ring 5 sync
+      # work on oura/ring5-sync until it lands in OpenStrap/protocol.
+      url: https://github.com/ztr55/protocol.git
       # protocol PR #27 head. main deliberately stays on a pre-gen5 SHA so the
       # multiband surface doesn't ride in as a side effect of unrelated work —
       # that is the right call THERE. This is the branch that wants it.
@@ -289,7 +291,12 @@ dependencies:
       # protocol d05b4df (feat/polar-pftp tip, contained in main): the Polar Loop
       # file protocol and parsers (#111) plus #90's opt-in parseV24Status (the v24
       # tail, incl. the u16@72 temperature candidate). R24.toMap() unchanged.
-      ref: d05b4dfb2c23fae2574e31f380ce1aa256efc010
+      # REPIN: ztr55/protocol oura/ring5-sync @ 27fc867, three commits on top
+      # of d05b4df: parseOuraNotification (every frame of a packed
+      # notification), the capability query, bundling switch and 0x1f
+      # notification decoders, and the extended history download. Additions
+      # only; WHOOP decode untouched.
+      ref: 27fc867fed6fb6bd125aa3a9f43c8b453f0f906d
   openstrap_analytics:
     git:
       url: https://github.com/OpenStrap/analytics.git
