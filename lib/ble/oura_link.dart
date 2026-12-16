@@ -635,7 +635,8 @@ class OuraLink {
           return await _runSessionAndTeardown(link, deviceId,
               key: freshKey,
               cursor: freshCursor,
-              capabilityTimeout: kOuraCapabilityTimeout);
+              capabilityTimeout: kOuraCapabilityTimeout,
+              extendedSync: true);
         } finally {
           // Drop the link and DISCONNECT before the slot is released. Also
           // covers the EARLY returns above (adapter off, no characteristics),
@@ -686,6 +687,7 @@ class OuraLink {
     Duration? firstFrameTimeout,
     Duration? confirmTimeout,
     Duration? capabilityTimeout,
+    bool extendedSync = false,
   }) async {
     _drainOk = false;
     _cursorWriteFailed = false;
@@ -704,6 +706,7 @@ class OuraLink {
         firstFrameTimeout: firstFrameTimeout ?? const Duration(seconds: 120),
         confirmTimeout: confirmTimeout ?? const Duration(seconds: 30),
         capabilityTimeout: capabilityTimeout,
+        extendedSync: extendedSync,
       ),
     );
     _host = host;
@@ -738,6 +741,7 @@ class OuraLink {
     Duration? firstFrameTimeout,
     Duration? confirmTimeout,
     Duration? capabilityTimeout,
+    bool extendedSync = false,
   }) async {
     var sessionThrew = false;
     try {
@@ -747,7 +751,8 @@ class OuraLink {
           replyTimeout: replyTimeout,
           firstFrameTimeout: firstFrameTimeout,
           confirmTimeout: confirmTimeout,
-          capabilityTimeout: capabilityTimeout);
+          capabilityTimeout: capabilityTimeout,
+          extendedSync: extendedSync);
     } catch (_) {
       sessionThrew = true;
       rethrow;

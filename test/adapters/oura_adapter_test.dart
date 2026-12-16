@@ -1753,4 +1753,215 @@ void main() {
     expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
         isTrue);
   });
+
+
+  // ── extended history download ────────────────────────────────────────────
+
+  List<int> varint(int v) {
+    final out = <int>[];
+    do {
+      final b = v & 0x7f;
+      v >>= 7;
+      out.add(v == 0 ? b : b | 0x80);
+    } while (v != 0);
+    return out;
+  }
+
+  /// One envelope payload from `(tag, ms, body)` records: first time
+  /// absolute, the rest deltas.
+  List<int> envelope(List<(int, int, List<int>)> recs) {
+    final out = <int>[];
+    int? last;
+    for (final (tag, ms, body) in recs) {
+      final t = varint(last == null ? ms : ms - last);
+      last = ms;
+      out.addAll([0x00, tag, t.length + body.length, ...t, ...body]);
+    }
+    return out;
+  }
+
+  /// `2f <len> 43` chunks carrying [env] behind its u16 length, cut into
+  /// pieces of at most [chunk] bytes.
+  List<List<int>> chunks(List<int> env, {int chunk = 200}) {
+    final stream = [env.length & 0xff, env.length >> 8, ...env];
+    return [
+      for (var i = 0; i < stream.length; i += chunk)
+        _frame(0x2f, [
+          0x43,
+          ...stream.sublist(i, (i + chunk).clamp(0, stream.length)),
+        ]),
+    ];
+  }
+
+  List<int> extSummary(int events, int bytesLeft,
+          {int bufferId = 0, int result = 0}) =>
+      _frame(0x2f, [
+        0x42,
+        events & 0xff,
+        events >> 8,
+        0,
+        bytesLeft & 0xff,
+        (bytesLeft >> 8) & 0xff,
+        (bytesLeft >> 16) & 0xff,
+        (bytesLeft >> 24) & 0xff,
+        bufferId,
+        result,
+      ]);
+
+  bool isExtRequest(List<int> v) => v.first == 0x2f && v[2] == 0x41;
+  int extStartMs(List<int> v) =>
+      v[4] | (v[5] << 8) | (v[6] << 16) | (v[7] << 24);
+
+  OuraAdapter extAdapter({bool extendedSync = true}) => OuraAdapter(
+        key: _kKey,
+        confirmTimeout: _kFast,
+        replyTimeout: _kFast,
+        firstFrameTimeout: const Duration(milliseconds: 200),
+        capabilityTimeout: _kFast,
+        extendedSync: extendedSync,
+      );
+
+  /// The anchored synthetic night: a time sync at 1000 ds, a temperature
+  /// 10 s later.
+  const syncUnix = 1782043215;
+  List<int> anchoredEnvelope() => envelope([
+        (kOuraEvtTimeSync, 100000, _syncBody(syncUnix)),
+        (kOuraEvtTempPeriod, 110000, _hex('6c0d')),
+      ]);
+
+  test('a ring listing long events drains through the extended download',
+      () async {
+    final (events, link) = await driveTimed(extAdapter(), (v) {
+      if (isExtRequest(v)) {
+        if (extStartMs(v) > 0) return [extSummary(0, 0)];
+        return [...chunks(anchoredEnvelope(), chunk: 7), extSummary(2, 50)];
+      }
+      return answering(v);
+    });
+    final ext = [for (final w in link.writes) if (isExtRequest(w.$2)) w.$2];
+    expect(ext.first, equals(ouraCmdExtGetEvents(0, maxEvents: 2048)));
+    expect(link.writes.any((w) => w.$2.first == 0x10), isFalse,
+        reason: 'no legacy request while the extended one works');
+    expect(
+        events
+            .whereType<BandNote>()
+            .singleWhere((n) => n.key == 'oura_sync_path')
+            .value,
+        'extended');
+    final temp = events
+        .whereType<SampleBatch>()
+        .expand((b) => b.samples)
+        .singleWhere((x) => x.skinTempC != null);
+    expect(temp.tsEpoch, syncUnix + 10, reason: 'split envelope, stamped');
+    expect(
+        events.whereType<BandNote>().where((n) => n.key == 'oura_cursor_ds')
+            .map((n) => n.value),
+        [1101]);
+    expect(ext[1], equals(ouraCmdExtGetEvents(110100, maxEvents: 2048)),
+        reason: 'the next request starts at the decisecond cursor, in ms');
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+  });
+
+  test('the real Ring 5 chunk drains and banks its bytes', () async {
+    final chunk = _hex('2fa343a000'
+        'e57e13b4afb6c604ca0000d32c00a243b63b27ce5400'
+        '217f0f01cc16b71956f3385f8533c75a5425'
+        '5d4708bdbe013daf114d15'
+        'f47e10e72eac9555133d255451a806516b3f00'
+        '117f0f01a82ead954f9b3f59874fc8656449'
+        '114608fd0bcf0bb80bdd0c'
+        'd74709e1af013ab8054f1002'
+        '9d7e10c22d8c1e30db572ac21bcb055f963c6c'
+        'bf7f0f014755b44b5102544b4150cd5a6b24'
+        '50470983bd013cd0ec600b01');
+    final (events, _) = await driveTimed(extAdapter(), (v) {
+      if (isExtRequest(v)) {
+        if (extStartMs(v) > 0) return [extSummary(0, 0)];
+        return [chunk, extSummary(10, 0)];
+      }
+      return answering(v);
+    });
+    final raw = [for (final b in events.whereType<SampleBatch>()) ...?b.raw];
+    expect(raw, contains(equals(chunk)));
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_ext_fallback'),
+        isFalse);
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+  });
+
+  test('a ring that refuses the extended download is drained the old way',
+      () async {
+    final (events, link) = await driveTimed(extAdapter(), (v) {
+      if (isExtRequest(v)) return [_frame(0x2f, [0x00])];
+      return answering(v, batch: [
+        _event(kOuraEvtTimeSync, 1000, _syncBody(syncUnix)),
+        _event(kOuraEvtTempPeriod, 1100, _hex('6c0d')),
+        _summary(2, 0),
+      ]);
+    });
+    expect(
+        events
+            .whereType<BandNote>()
+            .singleWhere((n) => n.key == 'oura_ext_fallback')
+            .value,
+        'not supported by this ring');
+    final legacy = link.writes.firstWhere((w) => w.$2.first == 0x10).$2;
+    expect(legacy, equals(ouraCmdGetEvents(0, maxEvents: 255)),
+        reason: 'the same cursor, the old way');
+    expect(
+        events.whereType<SampleBatch>().expand((b) => b.samples)
+            .where((x) => x.skinTempC != null),
+        hasLength(1));
+  });
+
+  test('an extended batch that does not add up is not checkpointed', () async {
+    var legacyAsked = false;
+    final (events, _) = await driveTimed(extAdapter(), (v) {
+      if (isExtRequest(v)) {
+        // Two records arrive, the summary claims three.
+        return [...chunks(anchoredEnvelope()), extSummary(3, 0)];
+      }
+      if (v.first == 0x10) legacyAsked = true;
+      return answering(v);
+    });
+    final notes = events.whereType<BandNote>().toList();
+    final fallback = notes.indexWhere((n) => n.key == 'oura_ext_fallback');
+    expect(notes[fallback].value, contains('counts 3 events, 2 arrived'));
+    expect(
+        notes.take(fallback).any((n) => n.key == 'oura_cursor_ds'), isFalse,
+        reason: 'nothing of the doubtful batch moved the cursor');
+    expect(
+        events.whereType<SampleBatch>().expand((b) => b.samples), isEmpty,
+        reason: 'nothing of the doubtful batch was decoded');
+    expect(legacyAsked, isTrue);
+  });
+
+  test('a batch ending inside an envelope falls back too', () async {
+    final (events, _) = await driveTimed(extAdapter(), (v) {
+      if (isExtRequest(v)) {
+        final cs = chunks(anchoredEnvelope(), chunk: 7);
+        return [...cs.take(cs.length - 1), extSummary(2, 0)];
+      }
+      return answering(v);
+    });
+    expect(
+        events
+            .whereType<BandNote>()
+            .singleWhere((n) => n.key == 'oura_ext_fallback')
+            .value,
+        'the batch ended inside an envelope');
+  });
+
+  test('without extendedSync, or without long events, it stays legacy',
+      () async {
+    final (_, off) = await driveTimed(
+        extAdapter(extendedSync: false), (v) => answering(v));
+    expect(off.writes.any((w) => isExtRequest(w.$2)), isFalse);
+    final (_, noCap) = await driveTimed(extAdapter(), (v) {
+      if (v.first == 0x2f && v[2] == 0x01) return [capPage0];
+      return answering(v);
+    });
+    expect(noCap.writes.any((w) => isExtRequest(w.$2)), isFalse);
+  });
 }

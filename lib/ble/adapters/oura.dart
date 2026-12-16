@@ -151,6 +151,13 @@ class OuraAdapter extends BandAdapter {
   /// pack more. Not verified on hardware, so off by default.
   final bool? bundling;
 
+  /// Use the extended history download when the ring lists long events
+  /// (`kOuraCapLongEvents`, version 1 or more). Needs [capabilityTimeout].
+  /// Any batch it cannot account for completely switches the rest of the
+  /// session to the legacy download from the same cursor, so a ring this
+  /// gets wrong still syncs.
+  final bool extendedSync;
+
   /// `capability id -> version` as the ring reported them this session, or
   /// null when they were not asked for or not answered.
   Map<int, int>? get capabilities => _capabilities;
@@ -169,6 +176,7 @@ class OuraAdapter extends BandAdapter {
     this.confirmTimeout = const Duration(seconds: 30),
     this.capabilityTimeout,
     this.bundling,
+    this.extendedSync = false,
   })  : nowSeconds = nowSeconds ??
             (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
         tzHalfHours = tzHalfHours ??
@@ -194,6 +202,11 @@ class OuraAdapter extends BandAdapter {
   /// so this is its ceiling, and it is also what tells a full batch from a
   /// short one when the cursor is advanced.
   static const int _kMaxEventsPerBatch = 255;
+
+  /// The same for the extended download, whose field is a u16. Smaller than
+  /// that ceiling on purpose: every batch is a commit and a checkpoint, and a
+  /// batch the host fails to commit is read again in full.
+  static const int _kMaxExtEventsPerBatch = 2048;
 
   /// The (ring decisecond, Unix second) pair this session is stamping against.
   ///
@@ -387,19 +400,47 @@ class OuraAdapter extends BandAdapter {
       var cursor = startCursorDs;
       var steps = 0;
       var polls = 0;
+      // THE EXTENDED DOWNLOAD RUNS ON THE SAME DECISECOND CURSOR. It asks from
+      // `cursor * 100` ms, so every rule below (re-read of a full batch's last
+      // decisecond, reboot detection, held readings) applies unchanged. That
+      // re-reads at most 99 ms of records at a boundary, which is free:
+      // re-reads are idempotent here.
+      var useExt = extendedSync &&
+          (_capabilities?[kOuraCapLongEvents] ?? 0) >= 1;
+      yield BandNote('oura_sync_path', useExt ? 'extended' : 'legacy');
       // A misbehaving ring that answers every request with the same batch would
       // otherwise spin here forever on a live radio.
       for (var batch = 0; batch < 5000; batch++) {
         // Passed explicitly rather than left to the builder's default: the
         // cursor advance below compares the batch's own count against this
         // number, and two copies of it that could drift is a silent skip.
-        final req = ouraCmdGetEvents(cursor, maxEvents: _kMaxEventsPerBatch);
+        final maxEvents = useExt ? _kMaxExtEventsPerBatch : _kMaxEventsPerBatch;
+        final req = useExt
+            ? ouraCmdExtGetEvents(cursor * 100, maxEvents: maxEvents)
+            : ouraCmdGetEvents(cursor, maxEvents: maxEvents);
         if (!await link.write(kOuraCommandChar, req)) {
           link.log('oura: history request refused; ending the drain.');
           yield const BandNote('oura_write_refused');
           return;
         }
-        final got = await _collectBatch(link, inbox);
+        final _Batch? got;
+        if (useExt) {
+          final ext = await _collectExtBatch(link, inbox);
+          final why = ext.fallback;
+          if (why != null) {
+            // Nothing from this batch is decoded or checkpointed; its bytes
+            // are banked, and the same cursor is asked again the old way.
+            if (ext.raw.isNotEmpty) yield SampleBatch(const [], raw: ext.raw);
+            link.log('oura: extended download: $why. Using the legacy '
+                'download for the rest of this session.');
+            yield BandNote('oura_ext_fallback', why);
+            useExt = false;
+            continue;
+          }
+          got = ext.batch;
+        } else {
+          got = await _collectBatch(link, inbox);
+        }
         // No summary = the batch never ended. Leave the cursor put; the next
         // sync re-reads from the last confirmed boundary. `_collectBatch`
         // already logged why. The user-facing category: a protocol timeout /
@@ -443,7 +484,7 @@ class OuraAdapter extends BandAdapter {
 
         // A full batch may have been cut inside its last decisecond, which the
         // next batch re-reads (see the cursor advance below).
-        final full = s.received >= _kMaxEventsPerBatch && s.bytesLeft > 0;
+        final full = s.received >= maxEvents && s.bytesLeft > 0;
         final reread = (full && got.lastDs != cursor) ? got.lastDs : null;
         final next = reread ?? got.lastDs + 1;
 
@@ -668,6 +709,80 @@ class OuraAdapter extends BandAdapter {
     link.log(state == null
         ? 'oura: no answer to the bundling switch.'
         : 'oura: bundling is ${state ? 'on' : 'off'}.');
+  }
+
+  /// Read one extended-download batch until its summary. The batch comes
+  /// back only when every record is accounted for: no partial envelope, an
+  /// envelope that divides into records, the history buffer, result 0, and
+  /// as many records as the summary counts. Anything else is a [fallback]
+  /// reason, with the bytes that arrived in [raw].
+  Future<({_Batch? batch, List<Uint8List> raw, String? fallback})>
+      _collectExtBatch(BandLink link, _Inbox inbox) async {
+    final events = <OuraEvent>[];
+    final raw = <Uint8List>[];
+    final reader = OuraExtEnvelopeReader();
+    var lastDs = 0;
+    var untiled = false;
+    String? bad;
+    ({_Batch? batch, List<Uint8List> raw, String? fallback}) fail(
+            String why) =>
+        (batch: null, raw: raw, fallback: why);
+    for (var frame = 0; frame < 5000; frame++) {
+      final rec =
+          await inbox.next(frame == 0 ? firstFrameTimeout : replyTimeout);
+      if (rec == null) return fail('the batch never ended');
+      final (_, f, rawBytes, recUntiled) = rec;
+      if (recUntiled) untiled = true;
+      final s = parseOuraExtSummary(f);
+      if (s != null) {
+        if (bad != null) return fail(bad);
+        if (reader.midEnvelope) return fail('the batch ended inside an envelope');
+        if (s.bufferId != kOuraExtBufferHistory) {
+          return fail('the ring answered from buffer ${s.bufferId}');
+        }
+        if (s.result != 0) return fail('result code ${s.result}');
+        if (s.events != events.length) {
+          return fail('the summary counts ${s.events} events, '
+              '${events.length} arrived');
+        }
+        return (
+          batch: _Batch(
+              events,
+              raw,
+              lastDs,
+              OuraBatchSummary(s.events, s.bytesLeft,
+                  sleepAnalysisProgress: s.sleepAnalysisProgress),
+              untiled: untiled),
+          raw: raw,
+          fallback: null,
+        );
+      }
+      if (ouraIsAuthRequired(f)) return fail('the ring asked for authentication');
+      if (ouraIsUnsupported(f, 0x2f) || ouraIsExtGetEventsUnsupported(f)) {
+        return fail('not supported by this ring');
+      }
+      if (rawBytes != null) raw.add(rawBytes);
+      final note = parseOuraRingNotification(f);
+      if (note != null) {
+        link.log('oura: ${_describeNotification(note)}');
+        continue;
+      }
+      final data = ouraExtChunkData(f);
+      if (data == null || bad != null) continue;
+      for (final env in reader.add(data)) {
+        final recs = decodeOuraExtEnvelope(env);
+        if (recs == null) {
+          bad = 'an envelope did not divide into records';
+          break;
+        }
+        for (final r in recs) {
+          final e = r.toEvent();
+          events.add(e);
+          lastDs = e.tsDs;
+        }
+      }
+    }
+    return fail('the batch never ended');
   }
 
   /// Read frames until the batch summary arrives. Null (after logging why)
