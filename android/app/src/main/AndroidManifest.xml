@@ -129,7 +129,7 @@
         android:required="false" />
 
     <application
-        android:label="Edge"
+        android:label="Edge (fork)"
         android:name=".EdgeApplication"
         android:icon="@mipmap/launcher_icon"
         android:allowBackup="false"
