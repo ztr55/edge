@@ -683,6 +683,105 @@ abstract final class SubstrateArchive {
     return (onehz.pages, rr.pages);
   }
 
+  /// Archive substrate rows that never lived in `decoded_onehz` / `decoded_rr`
+  /// — an import's raw seconds, read straight from the source file.
+  ///
+  /// WHY. An import derives each day from a substrate held only in the
+  /// importer's buffer; nothing of it reached the live tables, so the prune
+  /// never archived it and the raw was gone the moment the import moved on.
+  /// This writes it to the same buckets the prune writes, in the live tables'
+  /// own column layout, so it survives a backup/restore round trip and is
+  /// there for a future re-derive like any archived band day.
+  ///
+  /// WHAT IS ALREADY HERE WINS, per second: a bucket's existing rows (the
+  /// band's own, or an earlier import of the same file) are never replaced by
+  /// imported ones, so a re-import is a no-op and measured data is never
+  /// overwritten. Rows are grouped into `(deviceId, rec_ts ~/ 86400)` buckets.
+  ///
+  /// Nothing is written while archiving is switched off (the user's choice).
+  /// Returns the buckets written.
+  static Future<int> archiveImportedRows(
+    Database db,
+    String deviceId,
+    List<Map<String, Object?>> onehz,
+    List<Map<String, Object?>> rr,
+  ) async {
+    if (onehz.isEmpty && rr.isEmpty) return 0;
+    if (!(await readPolicy(db)).enabled) return 0;
+    int dayOf(Map<String, Object?> r) => (r['rec_ts'] as num).toInt() ~/ 86400;
+    final days = <int, (List<Map<String, Object?>>, List<Map<String, Object?>>)>{};
+    for (final r in onehz) {
+      (days[dayOf(r)] ??= (<Map<String, Object?>>[], <Map<String, Object?>>[]))
+          .$1
+          .add(r);
+    }
+    for (final r in rr) {
+      (days[dayOf(r)] ??= (<Map<String, Object?>>[], <Map<String, Object?>>[]))
+          .$2
+          .add(r);
+    }
+    var written = 0;
+    for (final e in days.entries) {
+      final day = e.key;
+      final onehzPages = (ArchiveTableBuilder()..addRows(e.value.$1)).pages;
+      final rrPages = (ArchiveTableBuilder()..addRows(e.value.$2)).pages;
+      await db.transaction((txn) async {
+        final existing = await txn.query(
+          table,
+          columns: ['codec', 'created_at', 'tz_offset_min'],
+          where: 'device_id = ? AND utc_day = ?',
+          whereArgs: [deviceId, day],
+        );
+        final prior = existing.isEmpty ? null : existing.first;
+        final w = await _encodeBeneathOffIsolate(
+          onehzPages,
+          rrPages,
+          prior == null ? null : await readBlob(txn, deviceId, day),
+          (prior?['codec'] as num?)?.toInt() ?? SubstrateArchiveCodec.codecId,
+        );
+        final now = DateTime.now().millisecondsSinceEpoch;
+        await txn.insert(
+          table,
+          _row(
+            deviceId,
+            day,
+            w,
+            // Provenance is set once — see [_archiveBucket].
+            tzOffsetMin: prior != null
+                ? (prior['tz_offset_min'] as num?)?.toInt()
+                : DateTime.fromMillisecondsSinceEpoch(
+                    day * 86400 * 1000,
+                  ).timeZoneOffset.inMinutes,
+            createdAt: (prior?['created_at'] as num?)?.toInt() ?? now,
+            updatedAt: now,
+          ),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      });
+      written++;
+    }
+    return written;
+  }
+
+  /// [onehz]/[rr] merged BENEATH an existing bucket: the existing rows win per
+  /// second, the new ones only fill seconds the bucket does not hold.
+  static Future<ArchiveWrite> _encodeBeneathOffIsolate(
+    List<ArchiveTable> onehz,
+    List<ArchiveTable> rr,
+    Uint8List? existing,
+    int existingCodec,
+  ) => Isolate.run(() {
+    final incoming =
+        ArchiveBucket(ArchiveTable.concat(onehz), ArchiveTable.concat(rr));
+    if (existing == null) {
+      return SubstrateArchiveCodec.encodeMergeVerify(incoming);
+    }
+    final winner = SubstrateArchiveCodec.decode(existing, codec: existingCodec) ??
+        (throw StateError('existing archive bucket is unreadable'));
+    final loser = SubstrateArchiveCodec.encodeMergeVerify(incoming);
+    return SubstrateArchiveCodec.encodeMergeVerify(winner, existing: loser.blob);
+  });
+
   // Each `Isolate.run` closure is built in a function whose scope holds only
   // what it sends — typed pages and blobs, never a Transaction or a row map.
   static Future<ArchiveWrite> _encodeOffIsolate(

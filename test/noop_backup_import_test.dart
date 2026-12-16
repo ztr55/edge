@@ -18,6 +18,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:openstrap_edge/compute/derivation_engine.dart';
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/substrate_archive.dart';
+import 'package:openstrap_edge/data/substrate_archive_codec.dart';
 import 'package:openstrap_edge/import/import_container.dart';
 import 'package:openstrap_edge/import/noop_backup_import.dart';
 import 'package:openstrap_edge/import/noop_import.dart';
@@ -223,6 +225,140 @@ void main() {
         bak, const Profile(), DerivationEngine());
     expect(res.steps, 599);
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('the raw seconds land in the substrate archive, once', () async {
+    // An import derived its days from a buffer and kept none of the raw: the
+    // per-second data the scores came from was gone when the import moved on.
+    const t0 = 1792490400; // 2026-10-20T10:00:00Z, well inside one UTC day
+    const secs = 1800;
+    final dbPath = await writeNoopDb('arch.sqlite', t0: t0, seconds: secs);
+    final bak = writeBackup('arch.noopbak', dbPath);
+    await NoopImporter.importFile(bak, const Profile(), DerivationEngine());
+
+    final db = await LocalDb.instance;
+    const day = t0 ~/ 86400;
+    Future<ArchiveBucket> bucket() async {
+      final meta = await db.query(SubstrateArchive.table,
+          columns: ['codec'],
+          where: 'device_id = ? AND utc_day = ?',
+          whereArgs: [LocalDb.kPrimaryDeviceId, day]);
+      expect(meta, hasLength(1));
+      final blob = await SubstrateArchive.readBlob(
+          db, LocalDb.kPrimaryDeviceId, day);
+      return SubstrateArchiveCodec.decode(blob!,
+          codec: (meta.first['codec'] as num).toInt())!;
+    }
+
+    var b = await bucket();
+    final mine = [
+      for (var i = 0; i < b.onehz.rowCount; i++)
+        if ((b.onehz.valueAt('rec_ts', i) as int) >= t0 &&
+            (b.onehz.valueAt('rec_ts', i) as int) < t0 + secs)
+          b.onehz.rowAt(i),
+    ];
+    expect(mine, hasLength(secs), reason: 'every second of the backup');
+    expect(mine.every((r) => r['source'] == 'noop'), isTrue);
+    expect(mine.every((r) => r['device_family'] == null), isTrue);
+    // Values exactly as the backup holds them (helper: bpm = 60 + i % 20).
+    final first = mine.firstWhere((r) => r['rec_ts'] == t0 + 7);
+    expect(first['hr'], 67);
+    expect(first['skin_temp_raw'], 3240);
+    expect(first['az'], 0.97);
+    final beats = [
+      for (var i = 0; i < b.rr.rowCount; i++)
+        if ((b.rr.valueAt('rec_ts', i) as int) >= t0 &&
+            (b.rr.valueAt('rec_ts', i) as int) < t0 + secs)
+          b.rr.rowAt(i),
+    ];
+    expect(beats, hasLength(secs ~/ 2));
+    expect(beats.first['rr_ms'], 900);
+
+    // A second import of the same file adds nothing and changes nothing.
+    final before = (await db.query(SubstrateArchive.table,
+            columns: ['fingerprint', 'onehz_rows', 'rr_rows'],
+            where: 'device_id = ? AND utc_day = ?',
+            whereArgs: [LocalDb.kPrimaryDeviceId, day]))
+        .single;
+    await NoopImporter.importFile(bak, const Profile(), DerivationEngine());
+    final after = (await db.query(SubstrateArchive.table,
+            columns: ['fingerprint', 'onehz_rows', 'rr_rows'],
+            where: 'device_id = ? AND utc_day = ?',
+            whereArgs: [LocalDb.kPrimaryDeviceId, day]))
+        .single;
+    expect(after, before);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('a night across local and UTC midnight archives every second once',
+      () async {
+    // 2026-10-24T20:00Z for 8 h: crosses local midnight and UTC midnight,
+    // so it lands in two buckets that are written as the walk passes them.
+    const t0 = 1792872000;
+    const secs = 8 * 3600;
+    final dbPath = await writeNoopDb('night.sqlite', t0: t0, seconds: secs);
+    final bak = writeBackup('night.noopbak', dbPath);
+    await NoopImporter.importFile(bak, const Profile(), DerivationEngine());
+
+    final db = await LocalDb.instance;
+    var seconds = 0, beats = 0;
+    for (final day in {t0 ~/ 86400, (t0 + secs - 1) ~/ 86400}) {
+      final meta = await db.query(SubstrateArchive.table,
+          columns: ['codec'],
+          where: 'device_id = ? AND utc_day = ?',
+          whereArgs: [LocalDb.kPrimaryDeviceId, day]);
+      expect(meta, hasLength(1), reason: 'bucket $day written');
+      final b = SubstrateArchiveCodec.decode(
+          (await SubstrateArchive.readBlob(db, LocalDb.kPrimaryDeviceId, day))!,
+          codec: (meta.first['codec'] as num).toInt())!;
+      for (var i = 0; i < b.onehz.rowCount; i++) {
+        final ts = b.onehz.valueAt('rec_ts', i) as int;
+        if (ts >= t0 && ts < t0 + secs) seconds++;
+      }
+      for (var i = 0; i < b.rr.rowCount; i++) {
+        final ts = b.rr.valueAt('rec_ts', i) as int;
+        if (ts >= t0 && ts < t0 + secs) beats++;
+      }
+    }
+    expect(seconds, secs);
+    expect(beats, secs ~/ 2);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
+  test('archived imports never replace seconds the archive already holds',
+      () async {
+    const t0 = 1792663200; // 2026-10-22T10:00:00Z
+    final db = await LocalDb.instance;
+    // The band's own second, already archived.
+    await SubstrateArchive.archiveImportedRows(db, LocalDb.kPrimaryDeviceId, [
+      {
+        'device_id': LocalDb.kPrimaryDeviceId,
+        'ts_ms': t0 * 1000,
+        'rec_ts': t0,
+        'counter': 4711,
+        'hr': 55,
+      }
+    ], const []);
+    // An import of the same second and the one after it.
+    await SubstrateArchive.archiveImportedRows(db, LocalDb.kPrimaryDeviceId, [
+      for (final ts in [t0, t0 + 1])
+        {
+          'device_id': LocalDb.kPrimaryDeviceId,
+          'ts_ms': ts * 1000,
+          'rec_ts': ts,
+          'counter': 0,
+          'hr': 99,
+          'source': 'noop',
+        }
+    ], const []);
+    final blob = await SubstrateArchive.readBlob(
+        db, LocalDb.kPrimaryDeviceId, t0 ~/ 86400);
+    final b = SubstrateArchiveCodec.decode(blob!)!;
+    final byTs = {
+      for (var i = 0; i < b.onehz.rowCount; i++)
+        b.onehz.valueAt('rec_ts', i): b.onehz.rowAt(i),
+    };
+    expect(byTs[t0]!['hr'], 55, reason: 'the existing second wins');
+    expect(byTs[t0]!['source'], isNull);
+    expect(byTs[t0 + 1]!['hr'], 99, reason: 'a new second is added');
+  });
 
   test('re-importing the same backup does not double-count steps', () async {
     const t0 = 1785660000; // 2026-08-02

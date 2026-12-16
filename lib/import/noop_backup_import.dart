@@ -45,6 +45,7 @@ import '../compute/profile.dart';
 import '../compute/substrate.dart' show localDateLabel;
 import '../data/db.dart';
 import '../data/series_codec.dart';
+import '../data/substrate_archive.dart';
 import 'import_container.dart';
 import 'noop_import.dart';
 import 'noop_ingest.dart';
@@ -314,6 +315,8 @@ class NoopBackupImporter {
     final (minTs, maxTs) = span;
 
     final ingest = NoopIngest(profile, engine, onProgress: onProgress);
+    var archivedBuckets = 0;
+    final arch = _RawArchiveBuffer();
 
     // Dates this device already holds, decided BEFORE any sample is read. The
     // engine would keep them anyway (its commit-time guard below stays), but
@@ -335,7 +338,7 @@ class NoopBackupImporter {
       if (skipDay) ingest.markKept(label);
 
       if (!skipDay) {
-        // [NoopIngest] re-sorts by timestamp but keeps rows that share a second in
+      // [NoopIngest] re-sorts by timestamp but keeps rows that share a second in
         // arrival order, so beats within a second must come in detection order
         // (the `ts, rowid` order above). The DAYS must also arrive in ascending
         // order, since the high-water date is what closes out and derives the
@@ -344,18 +347,24 @@ class NoopBackupImporter {
             'hrSample', from, to, (r) async {
           final ts = _int(r['ts']), v = _int(r['bpm']);
           if (ts == null || v == null) return;
+          arch.second(ts)['hr'] = v;
           if (await ingest.offer(ts)) ingest.hr(ts, v);
         });
         await _read(src, tables, columns, ordered, ids, corrupt,
             'rrInterval', from, to, (r) async {
           final ts = _int(r['ts']), v = _num(r['rrMs']);
           if (ts == null || v == null) return;
+          arch.beat(ts, v);
           if (await ingest.offer(ts)) ingest.rr(ts, v);
         });
         await _read(src, tables, columns, ordered, ids, corrupt,
             'gravitySample', from, to, (r) async {
           final ts = _int(r['ts']);
           if (ts == null) return;
+          arch.second(ts)
+            ..['ax'] = _num(r['x'])
+            ..['ay'] = _num(r['y'])
+            ..['az'] = _num(r['z']);
           if (await ingest.offer(ts)) {
             ingest.gravity(ts, _num(r['x']), _num(r['y']), _num(r['z']));
           }
@@ -364,12 +373,16 @@ class NoopBackupImporter {
             'skinTempSample', from, to, (r) async {
           final ts = _int(r['ts']);
           if (ts == null) return;
+          arch.second(ts)['skin_temp_raw'] = _int(r['raw']);
           if (await ingest.offer(ts)) ingest.skinTemp(ts, _int(r['raw']));
         });
         await _read(src, tables, columns, ordered, ids, corrupt,
             'spo2Sample', from, to, (r) async {
           final ts = _int(r['ts']);
           if (ts == null) return;
+          arch.second(ts)
+            ..['spo2_red_raw'] = _int(r['red'])
+            ..['spo2_ir_raw'] = _int(r['ir']);
           if (await ingest.offer(ts)) {
             ingest.spo2(ts, _int(r['red']), _int(r['ir']));
           }
@@ -380,6 +393,9 @@ class NoopBackupImporter {
           if (ts == null || v == null) return;
           if (await ingest.offer(ts)) ingest.stepCounter(ts, v);
         });
+        // A UTC day is complete once the walk is past it: every later local
+        // day starts at or after [to]. Written once, never re-merged.
+        archivedBuckets += await arch.flushBefore(to ~/ 86400);
       }
 
       // Jump straight to the next local day holding a sample, so a gap between
@@ -427,7 +443,10 @@ class NoopBackupImporter {
               'export a new backup from NOOP.'
           : 'That NOOP backup holds no samples we could read.');
     }
+    archivedBuckets += await arch.flushBefore(null);
     await ingest.finish();
+    debugPrint('[OpenStrap] [import] raw archived: $archivedBuckets bucket '
+        'writes');
     return NoopImportResult(ingest.days, ingest.rows, ingest.lateRows,
         ingest.steps, ingest.strandedDates, corrupt,
         Set.unmodifiable(ingest.keptDates), Map.unmodifiable(ingest.failedDates));
@@ -806,4 +825,66 @@ class NoopBackupImporter {
   /// The timestamp column's value as stored — INTEGER in every NOOP schema seen
   /// so far, but REAL is representable and must page correctly either way.
   static num? _raw(Object? v) => v is num ? v : null;
+}
+
+/// A backup's raw seconds and beats in `decoded_onehz` / `decoded_rr` column
+/// layout, buffered per UTC day — the archive's bucket — and written to
+/// [SubstrateArchive.archiveImportedRows] once the walk has passed that day.
+/// A local day always straddles two UTC days, so writing per local day
+/// encoded every bucket twice and decoded it in between.
+///
+/// Taken from the rows AS READ, before [NoopIngest]'s plausibility gates: the
+/// archive keeps what the band recorded, the derive decides what it trusts.
+/// Rows carry `source: 'noop'` so they never pass for the band's own decode,
+/// and no `device_family`: a backup does not say which strap generation wrote
+/// it, and an unknown stays unknown. The step counter is not archived: NOOP's
+/// is cumulative, and `decoded_onehz.step_count` is not that quantity.
+class _RawArchiveBuffer {
+  final Map<int, Map<int, Map<String, Object?>>> _secs = {}; // utcDay → ts → row
+  final Map<int, List<Map<String, Object?>>> _beats = {}; // utcDay → beats
+  final Map<int, int> _beatIndex = {};
+
+  Map<String, Object?> second(int ts) =>
+      (_secs[ts ~/ 86400] ??= {})[ts] ??= {
+        'device_id': LocalDb.kPrimaryDeviceId,
+        'ts_ms': ts * 1000,
+        'rec_ts': ts,
+        'counter': 0,
+        'source': 'noop',
+      };
+
+  void beat(int ts, num rrMs) {
+    // `decoded_rr.rr_ms` is an INTEGER: a non-finite interval (a REAL column
+    // can hold one) has no representation there and is not a beat anyway.
+    if (!rrMs.isFinite) return;
+    final i = _beatIndex[ts] = (_beatIndex[ts] ?? -1) + 1;
+    (_beats[ts ~/ 86400] ??= []).add({
+      'device_id': LocalDb.kPrimaryDeviceId,
+      'ts_ms': ts * 1000,
+      'rec_ts': ts,
+      'beat_index': i,
+      // NOOP stamps a beat with its whole second only.
+      'rr_ts_ms': ts * 1000,
+      'rr_ms': rrMs.round(),
+      'source': 'noop',
+    });
+  }
+
+  /// Write every buffered UTC day before [utcDay] (all of them when null).
+  /// Returns the buckets written; 0 while archiving is switched off.
+  Future<int> flushBefore(int? utcDay) async {
+    final days = {..._secs.keys, ..._beats.keys}
+        .where((d) => utcDay == null || d < utcDay)
+        .toList()
+      ..sort();
+    var written = 0;
+    for (final d in days) {
+      final rows = _secs.remove(d)?.values.toList() ?? const [];
+      final beats = _beats.remove(d) ?? const [];
+      _beatIndex.removeWhere((ts, _) => ts ~/ 86400 == d);
+      written += await SubstrateArchive.archiveImportedRows(
+          await LocalDb.instance, LocalDb.kPrimaryDeviceId, rows, beats);
+    }
+    return written;
+  }
 }
