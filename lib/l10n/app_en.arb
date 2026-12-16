@@ -940,6 +940,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "Snackbar: Oura sync failed — protocol timeout / incomplete answer."
   },
+  "devicesOuraFrameUnreadable": "The ring sent data this app could not read completely. Nothing was skipped. If this keeps happening, please report it.",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "Could not send a command to the ring. Please try syncing again.",
   "@devicesOuraWriteRefused": {
     "description": "Snackbar: Oura sync failed — the link refused a command write."

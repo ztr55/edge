@@ -161,30 +161,50 @@ void main() {
   });
 
   test(
-      'trailing bytes after a valid frame are not a second frame, and the '
-      'raw_archive row keeps them byte-exact',
+      'a packed notification yields every frame, and each is archived '
+      'byte-exact under its own tag',
       () async {
-    // One notification carries exactly one frame; the ring may append bytes
-    // past the declared length. Here the trailing bytes look like a whole
-    // second temperature frame. Checked on the actual `raw_archive` and
-    // `decoded_onehz` rows: one temperature second, not two, and one archive
-    // row holding the whole notification as delivered.
+    // A Ring 5 packs several frames into one notification on a legacy fetch.
+    // Here a temperature frame and a second one share a notification with the
+    // batch summary. Checked on the actual `raw_archive` and `decoded_onehz`
+    // rows: two temperature seconds, and one archive row per frame holding
+    // exactly that frame's bytes.
     const syncUnix = 1782043215;
     final anchor = _event(kOuraEvtTimeSync, 1000, _syncBody(syncUnix));
     final temp = _event(kOuraEvtTempPeriod, 1100, _hex(_temp3436));
-    final trailing = _event(kOuraEvtTempPeriod, 1200, _hex(_temp3436));
-    final withTrailing = <int>[...temp, ...trailing];
+    final second = _event(kOuraEvtTempPeriod, 1200, _hex(_temp3436));
     final r = await _run([
-      [anchor, withTrailing, _summary(2, 0)]
+      [anchor, <int>[...temp, ...second, ..._summary(3, 0)]]
     ]);
-    expect(r.onehz, hasLength(1),
-        reason: 'the trailing bytes are not read as a second record');
-    expect(r.archive, hasLength(2));
-    final hexes = r.archive.map((a) => a['hex']).toSet();
-    expect(hexes, {_hexOf(anchor), _hexOf(withTrailing)},
-        reason: 'one row per notification, trailing bytes kept');
+    expect(r.onehz, hasLength(2),
+        reason: 'the second frame of the notification is read too');
+    expect(r.archive.map((a) => a['hex']).toSet(),
+        {_hexOf(anchor), _hexOf(temp), _hexOf(second)},
+        reason: 'one row per frame, each its exact bytes');
     expect(r.archive.map((a) => a['reason']).toSet(),
         {'oura_evt_0x42', 'oura_evt_0x69'});
+  });
+
+  test(
+      'a notification that does not divide into frames keeps its bytes and '
+      'does not move the cursor',
+      () async {
+    const syncUnix = 1782043215;
+    final anchor = _event(kOuraEvtTimeSync, 1000, _syncBody(syncUnix));
+    final temp = _event(kOuraEvtTempPeriod, 1100, _hex(_temp3436));
+    // A frame header that runs past the end: something was cut off.
+    final odd = <int>[...temp, 0x69, 0x08, 0x01];
+    final r = await _run([
+      [anchor, odd, _summary(2, 0)]
+    ]);
+    expect(r.archive.map((a) => a['hex']).toSet(),
+        containsAll(<String>[_hexOf(anchor), _hexOf(odd)]),
+        reason: 'the whole notification is banked as delivered');
+    expect(await LocalDb.getCursorInt('oura_cursor_ds:$_deviceId'),
+        anyOf(isNull, 0),
+        reason: 'the cursor does not move past what was not read');
+    expect(OuraLink.instance.lastSyncCategory,
+        OuraSyncCategory.frameUnreadable);
   });
 
   test('a measured time_sync is what stamps the batch carrying it', () async {

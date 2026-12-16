@@ -110,6 +110,10 @@ enum OuraSyncCategory {
   /// window — protocol timeout / incomplete answer.
   protocolTimeout,
 
+  /// A history batch held bytes that did not divide into whole frames, so
+  /// the cursor was left put rather than moved past what was not read.
+  frameUnreadable,
+
   /// The durable commit or its confirm did not land — an OBSERVED
   /// persistence failure (the commit threw or was refused).
   storageFailed,
@@ -951,6 +955,10 @@ class OuraLink {
         // Connected and authenticated, but the batch never ended inside the
         // reply window — a protocol timeout, not an unreachable ring.
         _category = OuraSyncCategory.protocolTimeout;
+      case 'oura_frame_unreadable':
+        // The batch carried bytes that are not whole frames. Its bytes are
+        // banked and the cursor did not move, so nothing was skipped.
+        _category = OuraSyncCategory.frameUnreadable;
       case 'host_commit_failed':
         // The host observed a failed durable batch commit — the most
         // specific persistence signal. Recorded ahead of the adapter's
@@ -994,7 +1002,9 @@ class OuraLink {
   /// banked now so a decoder written once their layout is known can be run
   /// over them.
   ArchiveRecord? _buildArchiveRow(List<int> bytes, int capturedAtMs) {
-    // One row per notification, tagged by its one frame (`parseOuraFrame`).
+    // One row per frame — the adapter hands over each frame's own slice of a
+    // packed notification — or, for a notification that did not divide into
+    // frames, one row for all of it, tagged by its first frame.
     final tag = parseOuraFrame(bytes)?.tag;
     if (tag == null) return null;
     return ArchiveRecord(
@@ -1630,6 +1640,13 @@ Future<OuraPairAttempt> ouraPairHandshake(
   // three replies, once, during pairing.
   final inbox = <OuraFrame>[];
   final sub = link.notify(kOuraNotifyChar).listen((rec) {
+    // Every frame of a packed notification, as in the session adapter; the
+    // first frame alone when the bytes do not divide into frames.
+    final fs = parseOuraNotification(rec.$2);
+    if (fs != null) {
+      inbox.addAll(fs);
+      return;
+    }
     final f = parseOuraFrame(rec.$2);
     if (f != null) inbox.add(f);
   });

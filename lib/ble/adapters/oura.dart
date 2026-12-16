@@ -268,21 +268,36 @@ class OuraAdapter extends BandAdapter {
     final inbox = _Inbox();
     final sub = link.notify(kOuraNotifyChar).listen(
           (rec) {
-            // ONE notification carries exactly ONE frame (`parseOuraFrame`'s
-            // contract). The ring may append bytes past the declared length;
-            // the parser ignores them, and so does this callback: they are
-            // never read as a second frame. A notification that cannot be a
-            // frame (too short, or a length running past the end) is dropped,
-            // not decoded, so no samples are invented. Bundled delivery
-            // (protocol `parseOuraFrames`) is unverified on hardware and is
-            // deliberately not used here: a wrong walk corrupts silently,
-            // a dropped tail shows on the first real capture.
+            // A notification may carry SEVERAL frames back to back. Reported
+            // on a Ring 5 for legacy history fetches (open_oura
+            // `docs/ring-5-observations.md`), and the vendor app's sessions
+            // pack ~10 per notification (NOOP `docs/OURA_PROTOCOL.md` §2.3).
+            // Reading only the first one would drop the rest while the cursor
+            // moves past them.
             //
-            // The archived raw bytes are the WHOLE notification as the radio
-            // delivered it, trailing bytes included, so a future decoder can
-            // still see them.
+            // So every frame is taken, but only when the bytes divide EXACTLY
+            // into whole frames (`parseOuraNotification`). Each frame carries
+            // its own bytes for `raw_archive` — the exact slice of the
+            // notification it came from — so the archive keeps one row per
+            // record, findable under its own tag.
+            final frames = parseOuraNotification(rec.$2);
+            if (frames != null) {
+              for (final f in frames) {
+                inbox.add(rec.$1, f, _frameBytes(f));
+              }
+              return;
+            }
+            // Bytes that do not divide into whole frames. The first frame is
+            // still delivered (a command reply is usually alone and readable),
+            // but the notification is marked: a history batch that contains
+            // one is not checkpointed, because something in it was not read.
+            // The archived bytes are the WHOLE notification as the radio
+            // delivered it, so a future decoder can still see them. A
+            // notification that cannot be a frame at all is dropped.
             final f = parseOuraFrame(rec.$2);
-            if (f != null) inbox.add(rec.$1, f, Uint8List.fromList(rec.$2));
+            if (f != null) {
+              inbox.add(rec.$1, f, Uint8List.fromList(rec.$2), untiled: true);
+            }
           },
           onDone: inbox.close,
           onError: (Object _) => inbox.close(),
@@ -357,6 +372,20 @@ class OuraAdapter extends BandAdapter {
           return;
         }
         final s = got.summary;
+
+        // A notification in this batch held bytes that are not whole frames,
+        // so records may be missing from `got.events`. Bank what arrived and
+        // leave the cursor put: moving it would skip whatever was not read.
+        // Loud on purpose — a ring that always sends such bytes stops making
+        // progress, which shows on the first sync instead of as quietly
+        // missing nights.
+        if (got.untiled) {
+          if (got.raw.isNotEmpty) yield SampleBatch(const [], raw: got.raw);
+          link.log('oura: a notification in this batch did not divide into '
+              'whole frames; leaving the cursor put.');
+          yield const BandNote('oura_frame_unreadable');
+          return;
+        }
 
         // EVERY EVENT BELOW THE BOOKMARK, and the newest short of the one
         // just before it: the ring rebooted (its decisecond counter is an
@@ -559,6 +588,7 @@ class OuraAdapter extends BandAdapter {
     final events = <OuraEvent>[];
     final raw = <Uint8List>[];
     var lastDs = 0;
+    var untiled = false;
     // A misbehaving ring that keeps streaming non-summary frames would
     // otherwise spin here forever — each frame resets `replyTimeout`'s
     // window, so the timeout alone never bounds this loop. Same shape as the
@@ -570,9 +600,12 @@ class OuraAdapter extends BandAdapter {
         link.log('oura: no batch summary within the reply window.');
         return null;
       }
-      final (_, f, rawBytes) = rec;
+      final (_, f, rawBytes, recUntiled) = rec;
+      if (recUntiled) untiled = true;
       final summary = parseBatchSummary(f);
-      if (summary != null) return _Batch(events, raw, lastDs, summary);
+      if (summary != null) {
+        return _Batch(events, raw, lastDs, summary, untiled: untiled);
+      }
       if (ouraIsAuthRequired(f)) {
         link.log('oura: the ring asked for authentication mid-drain.');
         return null;
@@ -581,11 +614,12 @@ class OuraAdapter extends BandAdapter {
         link.log('oura: ring rejected GetEvent (0x10) as unsupported.');
         return null;
       }
-      // The bytes AS THE RADIO DELIVERED THEM, once per notification, decoded
-      // or not (an extended event is archived without being decoded). Not
-      // re-encoded from the parsed frame: a future decoder for the
-      // still-undecoded event types needs what the radio saw, and
-      // `raw_archive` cannot un-truncate what was never written.
+      // The bytes AS THE RADIO DELIVERED THEM, decoded or not (an extended
+      // event is archived without being decoded): each frame's own slice of
+      // its notification, or the whole notification when it did not divide
+      // into frames. A future decoder for the still-undecoded event types
+      // needs what the radio saw, and `raw_archive` cannot un-truncate what
+      // was never written.
       if (rawBytes != null) raw.add(rawBytes);
       final e = parseOuraEvent(f);
       if (e == null) continue;
@@ -906,8 +940,25 @@ class _Batch {
   /// follows. Not the largest: across a reboot the two differ.
   final int lastDs;
   final OuraBatchSummary summary;
-  const _Batch(this.events, this.raw, this.lastDs, this.summary);
+
+  /// A notification in the batch held bytes that are not whole frames.
+  final bool untiled;
+  const _Batch(this.events, this.raw, this.lastDs, this.summary,
+      {this.untiled = false});
 }
+
+/// The exact bytes [f] occupied in its notification. Valid because
+/// `parseOuraNotification` only returns frames that tile it exactly. An
+/// extended event's byte 1 is its CRC, not a length (`parseOuraFrame`), and
+/// its payload already starts there.
+Uint8List _frameBytes(OuraFrame f) => Uint8List.fromList(f.tag ==
+        kOuraEvtExtended
+    ? <int>[f.tag, ...f.payload]
+    : <int>[f.tag, f.payload.length, ...f.payload]);
+
+/// One frame in the inbox: arrival second, frame, its archive bytes, and
+/// whether its notification held bytes that are not whole frames.
+typedef _Rec = (int atSec, OuraFrame frame, Uint8List? raw, bool untiled);
 
 /// Frames off the notify characteristic, buffered so that a reply landing
 /// before anyone is waiting is not dropped.
@@ -916,22 +967,23 @@ class _Batch {
 /// mean promoting a transitive dependency to a direct one for one class, and
 /// the whole of what this session needs is "the next frame, or nothing".
 class _Inbox {
-  // Third element is the notification bytes AS DELIVERED — `raw_archive`'s
-  // copy, kept alongside the parsed frame rather than re-derived from it, and
-  // only on one frame per notification. See `_collectBatch` for why
-  // re-deriving loses bytes.
-  final List<(int, OuraFrame, Uint8List?)> _buf = [];
-  Completer<(int, OuraFrame, Uint8List?)?>? _waiter;
+  // Third element is the bytes AS DELIVERED — `raw_archive`'s copy: the
+  // frame's own slice of its notification, or the whole notification when it
+  // did not divide into frames. See `_collectBatch` for why re-deriving loses
+  // bytes. Fourth: the notification held bytes that are not whole frames.
+  final List<_Rec> _buf = [];
+  Completer<_Rec?>? _waiter;
   bool _closed = false;
 
-  void add(int atSec, OuraFrame f, Uint8List? raw) {
+  void add(int atSec, OuraFrame f, Uint8List? raw, {bool untiled = false}) {
+    final rec = (atSec, f, raw, untiled);
     final w = _waiter;
     if (w != null && !w.isCompleted) {
       _waiter = null;
-      w.complete((atSec, f, raw));
+      w.complete(rec);
       return;
     }
-    _buf.add((atSec, f, raw));
+    _buf.add(rec);
   }
 
   void close() {
@@ -942,10 +994,10 @@ class _Inbox {
   }
 
   /// The next frame, or null on timeout or a closed link.
-  Future<(int, OuraFrame, Uint8List?)?> next(Duration timeout) {
+  Future<_Rec?> next(Duration timeout) {
     if (_buf.isNotEmpty) return Future.value(_buf.removeAt(0));
     if (_closed) return Future.value(null);
-    final w = Completer<(int, OuraFrame, Uint8List?)?>();
+    final w = Completer<_Rec?>();
     _waiter = w;
     return w.future.timeout(timeout, onTimeout: () {
       if (identical(_waiter, w)) _waiter = null;

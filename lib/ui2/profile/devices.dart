@@ -2294,6 +2294,11 @@ Future<void> _syncRing(BuildContext c, String? family) async {
             (l?.devicesOuraProtocolTimeout ??
                 'The ring stopped answering mid-sync. Please try syncing '
                     'again.'),
+          OuraSyncCategory.frameUnreadable =>
+            (l?.devicesOuraFrameUnreadable ??
+                'The ring sent data this app could not read completely. '
+                    'Nothing was skipped. If this keeps happening, please '
+                    'report it.'),
           // A refused write does not say WHY (range, another app, transport),
           // so the message claims only that the command was not sent.
           OuraSyncCategory.writeRefused =>
