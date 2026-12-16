@@ -1621,4 +1621,136 @@ void main() {
         1782043215 + 800, reason: "stamped at the batch's first reading");
     expect(rows['spo2_avg']!.attribution, 'Oura');
   });
+
+
+  // ── capabilities, bundling, unsolicited notifications ────────────────────
+
+  /// Drive [adapter] in real time (a silent ring has to time out for real),
+  /// answering each write with [reply].
+  Future<(List<BandEvent>, ReplayBandLink)> driveTimed(
+    OuraAdapter adapter,
+    List<List<int>> Function(List<int> value) reply,
+  ) async {
+    final link = ReplayBandLink();
+    final events = <BandEvent>[];
+    final done = Completer<void>();
+    adapter.run(link).listen((e) async {
+      events.add(e);
+      if (e is OffloadCheckpoint) await e.confirm();
+    }, onDone: done.complete);
+    var served = 0;
+    final clock = Stopwatch()..start();
+    while (!done.isCompleted && clock.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 2));
+      while (served < link.writes.length) {
+        for (final f in reply(link.writes[served++].$2)) {
+          link.feed(kOuraNotifyChar, f, atSec: 1786000000);
+        }
+      }
+    }
+    await link.close();
+    return (events, link);
+  }
+
+  /// Capability pages as a Ring 3 answered them, plus long events on page 1.
+  final capPage0 = _hex('2f12020200050102020403030401050107000800');
+  final capPage1 = _hex('2f0e020209000a060b000c000d011601');
+
+  List<List<int>> answering(List<int> v,
+      {bool caps = true, List<List<int>> batch = const []}) {
+    if (v.first == 0x2f && v[2] == 0x2b) return [_nonceReply];
+    if (v.first == 0x2f && v[2] == 0x2d) return [_authOk];
+    if (v.first == 0x2f && v[2] == 0x01) {
+      if (!caps) return const [];
+      return [v[3] == 0 ? capPage0 : capPage1];
+    }
+    if (v.first == 0x2f && v[2] == 0x03) return [_frame(0x2f, [0x04, v[3]])];
+    if (v.first == 0x10) {
+      final cursor = v[2] | (v[3] << 8) | (v[4] << 16) | (v[5] << 24);
+      if (cursor > 0 || batch.isEmpty) return [_summary(0, 0)];
+      return batch;
+    }
+    return const [];
+  }
+
+  OuraAdapter capAdapter({bool? bundling}) => OuraAdapter(
+        key: _kKey,
+        confirmTimeout: _kFast,
+        replyTimeout: _kFast,
+        firstFrameTimeout: const Duration(milliseconds: 200),
+        capabilityTimeout: _kFast,
+        bundling: bundling,
+      );
+
+  test('the capability list is read page by page and reported', () async {
+    final adapter = capAdapter();
+    final (events, link) = await driveTimed(adapter, (v) => answering(v));
+    expect(
+        link.writes.where((w) => w.$2.first == 0x2f && w.$2[2] == 0x01)
+            .map((w) => w.$2),
+        [ouraCmdGetCapabilities(0), ouraCmdGetCapabilities(1)]);
+    expect(adapter.capabilities![kOuraCapBundling], 1);
+    expect(adapter.capabilities![kOuraCapLongEvents], 1);
+    expect(adapter.capabilities, hasLength(14));
+    final note = events
+        .whereType<BandNote>()
+        .singleWhere((n) => n.key == 'oura_capabilities');
+    expect(note.value, contains('0x16:1'));
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+  });
+
+  test('a ring that does not answer the capability question still drains',
+      () async {
+    final adapter = capAdapter();
+    final (events, link) =
+        await driveTimed(adapter, (v) => answering(v, caps: false));
+    expect(adapter.capabilities, isNull);
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_capabilities'),
+        isFalse);
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+    expect(link.logs.any((l) => l.contains('no capability list')), isTrue);
+  });
+
+  test('without capabilityTimeout the question is not asked at all', () async {
+    final (_, link) = await _drive(_adapter(), ringWithOneBatch);
+    expect(link.writes.any((w) => w.$2.first == 0x2f && w.$2[2] == 0x01),
+        isFalse);
+  });
+
+  test('bundling is switched only when asked and when the ring lists it',
+      () async {
+    bool sentBundling(ReplayBandLink l) =>
+        l.writes.any((w) => w.$2.first == 0x2f && w.$2[2] == 0x03);
+    final (_, untouched) =
+        await driveTimed(capAdapter(), (v) => answering(v));
+    expect(sentBundling(untouched), isFalse);
+    final (_, on) =
+        await driveTimed(capAdapter(bundling: true), (v) => answering(v));
+    expect(on.writes.map((w) => w.$2), contains(equals(ouraCmdSetBundling(true))));
+    expect(on.logs.any((l) => l.contains('bundling is on')), isTrue);
+    final (_, noCaps) = await driveTimed(capAdapter(bundling: true),
+        (v) => answering(v, caps: false));
+    expect(sentBundling(noCaps), isFalse);
+  });
+
+  test('an unsolicited notification mid-batch is logged, banked and skipped',
+      () async {
+    final power = _hex('1f0420030200');
+    final batch = [
+      _event(kOuraEvtTempPeriod, 200, _hex('6c0d')),
+      power,
+      _summary(1, 0),
+    ];
+    final (events, link) =
+        await driveTimed(capAdapter(), (v) => answering(v, batch: batch));
+    expect(link.logs.any((l) => l.contains('power state 2 -> 3')), isTrue);
+    final raw = [
+      for (final b in events.whereType<SampleBatch>()) ...?b.raw,
+    ];
+    expect(raw, contains(equals(power)));
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+  });
 }

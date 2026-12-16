@@ -127,6 +127,11 @@ enum OuraSyncCategory {
 }
 
 String _cursorItem(String deviceId) => 'oura_cursor_ds:$deviceId';
+
+/// How long a production session waits for each page of the ring's
+/// capability list. A ring that does not answer in time gets the path every
+/// ring understands; this only bounds how long asking may cost.
+const Duration kOuraCapabilityTimeout = Duration(seconds: 3);
 String _anchorItem(String deviceId) => 'oura_anchor:$deviceId';
 
 /// FIRST-UNLOCK, not the plugin's default WHEN-UNLOCKED — the same choice, for
@@ -628,7 +633,9 @@ class OuraLink {
           // [_runSessionAndTeardown] so the exact production order is
           // testable without a radio.
           return await _runSessionAndTeardown(link, deviceId,
-              key: freshKey, cursor: freshCursor);
+              key: freshKey,
+              cursor: freshCursor,
+              capabilityTimeout: kOuraCapabilityTimeout);
         } finally {
           // Drop the link and DISCONNECT before the slot is released. Also
           // covers the EARLY returns above (adapter off, no characteristics),
@@ -678,6 +685,7 @@ class OuraLink {
     Duration? replyTimeout,
     Duration? firstFrameTimeout,
     Duration? confirmTimeout,
+    Duration? capabilityTimeout,
   }) async {
     _drainOk = false;
     _cursorWriteFailed = false;
@@ -695,6 +703,7 @@ class OuraLink {
         replyTimeout: replyTimeout ?? const Duration(seconds: 5),
         firstFrameTimeout: firstFrameTimeout ?? const Duration(seconds: 120),
         confirmTimeout: confirmTimeout ?? const Duration(seconds: 30),
+        capabilityTimeout: capabilityTimeout,
       ),
     );
     _host = host;
@@ -728,6 +737,7 @@ class OuraLink {
     Duration? replyTimeout,
     Duration? firstFrameTimeout,
     Duration? confirmTimeout,
+    Duration? capabilityTimeout,
   }) async {
     var sessionThrew = false;
     try {
@@ -736,7 +746,8 @@ class OuraLink {
           cursor: cursor,
           replyTimeout: replyTimeout,
           firstFrameTimeout: firstFrameTimeout,
-          confirmTimeout: confirmTimeout);
+          confirmTimeout: confirmTimeout,
+          capabilityTimeout: capabilityTimeout);
     } catch (_) {
       sessionThrew = true;
       rethrow;
@@ -1126,6 +1137,7 @@ class OuraLink {
     List<List<int>> Function(int writeIndex, List<int> value) reply, {
     int Function()? nowSeconds,
     Duration timeouts = const Duration(seconds: 30),
+    Duration? capabilityTimeout,
   }) async {
     await _replaySession(
       deviceId,
@@ -1133,6 +1145,7 @@ class OuraLink {
       reply,
       nowSeconds: nowSeconds,
       timeouts: timeouts,
+      capabilityTimeout: capabilityTimeout,
     );
     return _lastLink!;
   }
@@ -1177,6 +1190,7 @@ class OuraLink {
     bool writeSucceeds = true,
     Duration harnessTimeout = const Duration(seconds: 30),
     void Function(ReplayBandLink link)? onLink,
+    Duration? capabilityTimeout,
   }) async {
     // LINK and the [onLink] hook are set up SYNCHRONOUSLY, before the
     // first await: a test's `onLink` (installing a write gate, capturing the
@@ -1211,6 +1225,7 @@ class OuraLink {
       deviceId,
       key: key,
       cursor: cursor,
+      capabilityTimeout: capabilityTimeout,
       replyTimeout: timeouts,
       firstFrameTimeout: timeouts,
       // the confirm wait covers the host's durable commit, not ring silence:

@@ -139,6 +139,23 @@ class OuraAdapter extends BandAdapter {
   /// Overridable only so a test does not have to sit through it.
   final Duration confirmTimeout;
 
+  /// How long to wait for each page of the ring's capability list after
+  /// authenticating. NULL SKIPS THE QUESTION: the session then knows no
+  /// capabilities and uses only what every ring understands. A ring that
+  /// does not answer is treated the same way, never as an error.
+  final Duration? capabilityTimeout;
+
+  /// Switch history bundling on (true) or off (false) when the ring lists
+  /// the capability. NULL LEAVES THE RING AS IT IS. Packed notifications are
+  /// read either way (`parseOuraNotification`); this only asks the ring to
+  /// pack more. Not verified on hardware, so off by default.
+  final bool? bundling;
+
+  /// `capability id -> version` as the ring reported them this session, or
+  /// null when they were not asked for or not answered.
+  Map<int, int>? get capabilities => _capabilities;
+  Map<int, int>? _capabilities;
+
   OuraAdapter({
     required this.key,
     this.startCursorDs = 0,
@@ -150,6 +167,8 @@ class OuraAdapter extends BandAdapter {
     this.firstFrameTimeout = const Duration(seconds: 120),
     this.analysisPollDelay = const Duration(milliseconds: 500),
     this.confirmTimeout = const Duration(seconds: 30),
+    this.capabilityTimeout,
+    this.bundling,
   })  : nowSeconds = nowSeconds ??
             (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
         tzHalfHours = tzHalfHours ??
@@ -313,6 +332,24 @@ class OuraAdapter extends BandAdapter {
           yield const BandNote('oura_auth_refused');
         }
         return;
+      }
+
+      // What the firmware supports. Optional in every sense: a ring that is
+      // not asked, or does not answer, gets the path every ring understands.
+      final capTimeout = capabilityTimeout;
+      if (capTimeout != null) {
+        _capabilities = await _readCapabilities(link, inbox, capTimeout);
+        final caps = _capabilities;
+        if (caps != null) {
+          yield BandNote('oura_capabilities', [
+            for (final MapEntry(:key, :value) in caps.entries)
+              '0x${key.toRadixString(16).padLeft(2, '0')}:$value',
+          ].join(','));
+          final want = bundling;
+          if (want != null && caps.containsKey(kOuraCapBundling)) {
+            await _setBundling(link, inbox, want, capTimeout);
+          }
+        }
       }
 
       // Both writes are documented preconditions of a history drain rather than
@@ -582,6 +619,57 @@ class OuraAdapter extends BandAdapter {
     return _AuthOutcome.ok;
   }
 
+  /// Every page of the capability list, as `id -> version`. Null when the
+  /// ring refuses, does not answer the first page, or a write is refused.
+  /// A page missing after the first ends the list with what arrived; the
+  /// log says so.
+  Future<Map<int, int>?> _readCapabilities(
+      BandLink link, _Inbox inbox, Duration timeout) async {
+    final caps = <int, int>{};
+    // A ring reporting more pages than this is not answering this question.
+    for (var page = 0; page < 16; page++) {
+      if (!await link.write(kOuraCommandChar, ouraCmdGetCapabilities(page))) {
+        link.log('oura: capability request refused.');
+        return page == 0 ? null : caps;
+      }
+      final reply = await inbox.firstWhere(
+          (f) =>
+              parseOuraCapabilityPage(f) != null ||
+              ouraIsUnsupported(f, 0x2f) ||
+              ouraIsAuthRequired(f),
+          timeout);
+      final got = reply == null ? null : parseOuraCapabilityPage(reply);
+      if (got == null) {
+        link.log(page == 0
+            ? 'oura: no capability list; using the common path.'
+            : 'oura: capability page $page missing; using what arrived.');
+        return page == 0 ? null : caps;
+      }
+      for (final (id, version) in got.pairs) {
+        caps[id] = version;
+      }
+      if (got.totalPages <= page + 1) return caps;
+    }
+    return caps;
+  }
+
+  /// Ask for bundling on or off and log the ring's answer. Nothing depends
+  /// on the answer: packed notifications are read either way.
+  Future<void> _setBundling(
+      BandLink link, _Inbox inbox, bool on, Duration timeout) async {
+    if (!await link.write(kOuraCommandChar, ouraCmdSetBundling(on))) {
+      link.log('oura: bundling write refused.');
+      return;
+    }
+    final reply = await inbox.firstWhere(
+        (f) => ouraBundlingResult(f) != null || ouraIsUnsupported(f, 0x2f),
+        timeout);
+    final state = reply == null ? null : ouraBundlingResult(reply);
+    link.log(state == null
+        ? 'oura: no answer to the bundling switch.'
+        : 'oura: bundling is ${state ? 'on' : 'off'}.');
+  }
+
   /// Read frames until the batch summary arrives. Null (after logging why)
   /// when the batch never ended.
   Future<_Batch?> _collectBatch(BandLink link, _Inbox inbox) async {
@@ -621,6 +709,13 @@ class OuraAdapter extends BandAdapter {
       // needs what the radio saw, and `raw_archive` cannot un-truncate what
       // was never written.
       if (rawBytes != null) raw.add(rawBytes);
+      // The ring's unsolicited notifications arrive in the middle of anything.
+      // Logged, not acted on: their layouts are not verified on hardware.
+      final note = parseOuraRingNotification(f);
+      if (note != null) {
+        link.log('oura: ${_describeNotification(note)}');
+        continue;
+      }
       final e = parseOuraEvent(f);
       if (e == null) continue;
       events.add(e);
@@ -945,6 +1040,34 @@ class _Batch {
   final bool untiled;
   const _Batch(this.events, this.raw, this.lastDs, this.summary,
       {this.untiled = false});
+}
+
+/// One line for the log about an unsolicited notification.
+String _describeNotification(OuraRingNotification n) {
+  final low = decodeOuraLowBattery(n);
+  if (low != null) {
+    return 'low battery: level ${low.$1}, state ${low.$2}, '
+        'time to empty ${low.$3}';
+  }
+  final power = decodeOuraPowerState(n);
+  if (power != null) {
+    return 'power state ${power.$2} -> ${power.$1}';
+  }
+  final charged = decodeOuraChargingCompleted(n);
+  if (charged != null) return 'charging completed ($charged)';
+  final g = decodeOuraGesture(n);
+  if (g != null) {
+    return 'gesture ${g.$1}, state ${g.$2}, feedback ${g.$3}';
+  }
+  final alert = decodeOuraAlertComplete(n);
+  if (alert != null) return 'alert complete, reason $alert';
+  final special = decodeOuraSpecial(n);
+  if (special != null) {
+    return 'special notification: status 0x'
+        '${special.$1.toRadixString(16)}, id ${special.$2}';
+  }
+  return 'notification 0x${n.id.toRadixString(16)} '
+      '(${n.a}, ${n.b}, ${n.extra.length} extra bytes)';
 }
 
 /// The exact bytes [f] occupied in its notification. Valid because
