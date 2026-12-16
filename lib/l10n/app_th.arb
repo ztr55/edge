@@ -818,6 +818,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "Snackbar: Oura sync failed — protocol timeout / incomplete answer."
   },
+  "devicesOuraFrameUnreadable": "แหวนส่งข้อมูลที่แอปนี้อ่านได้ไม่ครบถ้วน ไม่มีข้อมูลใดถูกข้าม หากเกิดขึ้นซ้ำ โปรดแจ้งให้เราทราบ",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "ส่งคำสั่งไปยังแหวนไม่ได้ โปรดลองซิงค์อีกครั้ง",
   "@devicesOuraWriteRefused": {
     "description": "Snackbar: Oura sync failed — the link refused a command write."

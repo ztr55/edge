@@ -215,6 +215,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "Aviso: la sincronización de Oura falló — tiempo de espera agotado / respuesta incompleta."
   },
+  "devicesOuraFrameUnreadable": "El anillo envió datos que esta app no pudo leer por completo. No se omitió nada. Si vuelve a pasar, infórmanos.",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "No se pudo enviar un comando al anillo. Vuelve a sincronizar.",
   "@devicesOuraWriteRefused": {
     "description": "Aviso: la sincronización de Oura falló — la conexión rechazó un comando."

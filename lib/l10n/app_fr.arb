@@ -215,6 +215,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "Snackbar : échec de la synchronisation Oura — délai dépassé / réponse incomplète."
   },
+  "devicesOuraFrameUnreadable": "La bague a envoyé des données que cette app n'a pas pu lire entièrement. Rien n'a été ignoré. Si cela se reproduit, signalez-le.",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "Impossible d'envoyer une commande à la bague. Resynchronisez.",
   "@devicesOuraWriteRefused": {
     "description": "Snackbar : échec de la synchronisation Oura — la liaison a refusé une commande."

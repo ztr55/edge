@@ -215,6 +215,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "快讯条：Oura 同步失败 — 协议超时 / 回应不完整。"
   },
+  "devicesOuraFrameUnreadable": "戒指发送的数据本应用无法完整读取。没有跳过任何内容。如果反复出现，请告诉我们。",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "无法向戒指发送指令。请重新同步。",
   "@devicesOuraWriteRefused": {
     "description": "快讯条：Oura 同步失败 — 连接拒绝了指令写入。"

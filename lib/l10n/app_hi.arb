@@ -215,6 +215,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "स्नैकबार: Oura सिंक विफल — प्रोटोकॉल टाइमआउट / अपूर्ण उत्तर।"
   },
+  "devicesOuraFrameUnreadable": "रिंग ने ऐसा डेटा भेजा जिसे यह ऐप पूरी तरह नहीं पढ़ सका। कुछ भी छोड़ा नहीं गया। अगर ऐसा बार-बार हो, तो कृपया इसकी रिपोर्ट करें।",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "रिंग को कमांड नहीं भेजा जा सका। कृपया फिर से सिंक करें।",
   "@devicesOuraWriteRefused": {
     "description": "स्नैकबार: Oura सिंक विफल — लिंक ने कमांड लिखना अस्वीकार किया।"

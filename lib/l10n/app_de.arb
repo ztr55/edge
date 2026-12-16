@@ -221,6 +221,10 @@
   "@devicesOuraProtocolTimeout": {
     "description": "Snackbar: Oura-Sync fehlgeschlagen — Protokoll-Timeout / unvollständige Antwort."
   },
+  "devicesOuraFrameUnreadable": "Der Ring hat Daten gesendet, die diese App nicht vollständig lesen konnte. Es wurde nichts übersprungen. Wenn das öfter passiert, melde es bitte.",
+  "@devicesOuraFrameUnreadable": {
+    "description": "Snackbar: Oura sync stopped — a history batch held bytes that are not whole frames; the cursor was not moved."
+  },
   "devicesOuraWriteRefused": "Ein Befehl konnte nicht an den Ring gesendet werden. Bitte synchronisiere erneut.",
   "@devicesOuraWriteRefused": {
     "description": "Snackbar: Oura-Sync fehlgeschlagen — die Verbindung hat einen Befehl abgelehnt."
