@@ -146,6 +146,15 @@ void main() {
     return const [];
   }
 
+  test('logs how many records of each type the sync delivered, once', () async {
+    final (_, link) = await _drive(_adapter(), ringWithOneBatch);
+    final lines =
+        link.logs.where((l) => l.contains('records per type')).toList();
+    expect(lines, hasLength(1));
+    // Decoded or not, every type is counted; tag order, then the total.
+    expect(lines.single, endsWith('0x60:1, 0x61:1, 0x69:1 (total 3)'));
+  });
+
   test('authenticates before it asks for anything', () async {
     final (_, link) = await _drive(_adapter(), ringWithOneBatch);
     expect(link.writes.first.$2, ouraCmdAuthNonce());

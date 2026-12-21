@@ -334,6 +334,10 @@ class OuraAdapter extends BandAdapter {
           onDone: inbox.close,
           onError: (Object _) => inbox.close(),
         );
+    // How many records of each type this sync handed over, decoded or not.
+    // Logged once at the end, counts only, so a log shows which types a ring
+    // actually sends without exporting the data itself.
+    final tagCounts = <int, int>{};
     try {
       final auth = await _authenticate(link, inbox);
       if (auth != _AuthOutcome.ok) {
@@ -539,6 +543,13 @@ class OuraAdapter extends BandAdapter {
         // re-anchor, on two different `ts_ms` that REPLACE cannot collapse. It is left to
         // the re-read, which sees all of it. With no bytes left nothing was
         // cut and no re-read comes, so the last decisecond is decoded here.
+        // The same records `_emit` takes: the re-read decisecond is counted by
+        // the batch that re-reads it, not twice.
+        for (final e in got.events) {
+          if (e.tsDs != reread) {
+            tagCounts.update(e.tag, (n) => n + 1, ifAbsent: () => 1);
+          }
+        }
         yield* _emit(link, got, skipDs: reread, sentAt: sentAt);
 
         // THE ORDERING IS THE POINT. The host commits durably, then calls
@@ -606,6 +617,10 @@ class OuraAdapter extends BandAdapter {
         return;
       }
     } finally {
+      if (tagCounts.isNotEmpty) {
+        link.log('oura: records per type this sync: '
+            '${_describeTagCounts(tagCounts)}');
+      }
       await sub.cancel();
     }
   }
@@ -1155,6 +1170,18 @@ class _Batch {
   final bool untiled;
   const _Batch(this.events, this.raw, this.lastDs, this.summary,
       {this.untiled = false});
+}
+
+/// `0x41:1, 0x46:12, …` in tag order, then the total. Counts only, never a
+/// value.
+String _describeTagCounts(Map<int, int> counts) {
+  final tags = counts.keys.toList()..sort();
+  final total = counts.values.fold(0, (a, b) => a + b);
+  final each = [
+    for (final t in tags)
+      '0x${t.toRadixString(16).padLeft(2, '0')}:${counts[t]}',
+  ].join(', ');
+  return '$each (total $total)';
 }
 
 /// One line for the log about an unsolicited notification.
