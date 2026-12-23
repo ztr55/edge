@@ -75,6 +75,7 @@ import '../compute/inputs/canonical.dart' show adoptPairedWearable, pairedRowOf;
 import '../data/db.dart';
 import '../data/models.dart' show ArchiveRecord;
 import '../sync/paired_device.dart' show cleanDeviceLabel;
+import '../sync/file_log.dart';
 import '../sync/reset_gate.dart';
 import 'adapters/_registry.dart';
 import 'adapters/adapter.dart';
@@ -452,7 +453,13 @@ class OuraLink {
   /// advance arriving after it, putting the useless bookmark straight back.
   Future<void> _cursorWrites = Future.value();
 
+  /// The bookmark as this session last moved it, for its log line only. Not
+  /// read back from the store: that wait would sit between the end of the
+  /// drain and its verdict.
+  int _loggedCursor = 0;
+
   void _writeCursor(int ds) {
+    _loggedCursor = ds;
     _cursorWrites =
         _cursorWrites.then((_) => _persistCursor(ds)).catchError((Object e) {
       // Kept off the error path so later writes still run, but NOT silent:
@@ -710,6 +717,10 @@ class OuraLink {
       ),
     );
     _host = host;
+    final started = DateTime.now();
+    _loggedCursor = cursor;
+    _logSession('session start: cursor $cursor, '
+        'anchor ${(_anchor ?? '').isEmpty ? 'none' : _anchor}');
     await host.run(link);
     // The bookmark writes the drain queued must have landed before the
     // drain counts as done: a cursor that never persisted is a broken
@@ -719,11 +730,21 @@ class OuraLink {
       _drainOk = false;
       _category = OuraSyncCategory.storageFailed;
     }
+    _logSession('session end: ${_category.name}, saved cursor '
+        '$_loggedCursor, '
+        '${DateTime.now().difference(started).inSeconds} s');
     if (!_drainOk) {
       debugPrint('[oura] session ended before the drain reached its '
           'end — reporting the sync as unsuccessful.');
     }
     return _drainOk;
+  }
+
+  /// Where a session starts and stops, in the on-device log too: a background
+  /// session has no console attached. Positions and outcomes, never a reading.
+  void _logSession(String m) {
+    debugPrint('[oura] $m');
+    unawaited(FileLog.write('${DateTime.now().toIso8601String()} [oura] $m'));
   }
 
   /// THE PRODUCTION OUTER ORDER, extracted so a test can drive it: the

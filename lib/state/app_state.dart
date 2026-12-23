@@ -164,6 +164,7 @@ import '../sync/sync_policy.dart'
         BandPromptRequest,
         recordTimestampUntrusted;
 import '../sync/update_service.dart';
+import '../sync/wearable_sync.dart' show WearableAutoSync;
 import '../telemetry/telemetry_service.dart';
 import '../telemetry/health_uploader.dart';
 import '../widget/widget_service.dart';
@@ -590,6 +591,13 @@ class AppState extends ChangeNotifier {
     _wearableSource = on;
     _wearableAdapter = adapter;
     if (!_disposed) notifyListeners();
+  }
+
+  /// The app came to the foreground: catch up the active wearable when it is
+  /// the only source and a sync is due. At launch this waits for the device
+  /// list ([_initSteps]); before that [hasSource] is false.
+  void autoSyncWearable() {
+    if (hasSource && !isPaired) unawaited(WearableAutoSync.run('app opened'));
   }
 
   /// Sensors paired ALONGSIDE the primary band — a chest strap, a ring.
@@ -4299,6 +4307,8 @@ class AppState extends ChangeNotifier {
       } else {
         openSession();
       }
+    } else if (!_background) {
+      autoSyncWearable();
     }
     unawaited(_checkPendingTaskerBuzz());
   }

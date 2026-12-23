@@ -1269,3 +1269,30 @@ ReconnectSupervisorAction superviseReconnect({
   }
   return ReconnectSupervisorAction.none;
 }
+
+// ── wearables without a band ─────────────────────────────────────────────────
+
+/// When a wearable's automatic sync is due. The device keeps its history, so a
+/// late sync loses nothing, and every connect costs its battery: seldom beats
+/// often.
+class WearableSyncPolicy {
+  WearableSyncPolicy._();
+
+  /// Shortest time between a complete sync and the next automatic one.
+  static const int minGapSeconds = 30 * 60;
+
+  /// Shortest time between two attempts, so switching in and out of the app
+  /// next to an absent device does not connect every time.
+  static const int retryGapSeconds = 2 * 60;
+
+  /// A time in the future (the phone's clock was set back) counts as unknown.
+  static bool due({
+    required int nowSec,
+    int? lastCompleteSec,
+    int? lastTrySec,
+  }) {
+    bool within(int? t, int gap) => t != null && t <= nowSec && nowSec - t < gap;
+    return !within(lastCompleteSec, minGapSeconds) &&
+        !within(lastTrySec, retryGapSeconds);
+  }
+}

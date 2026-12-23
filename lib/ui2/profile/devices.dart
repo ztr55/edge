@@ -88,6 +88,7 @@ import '../../l10n/app_localizations.dart';
 import '../../notify/battery_forecast.dart';
 import '../../state/prefs.dart' show Prefs;
 import '../../sync/paired_device.dart' show cleanDeviceLabel;
+import '../../sync/wearable_sync.dart' show syncWearable;
 import '../../state/app_state.dart';
 import '../../state/vitals_only.dart';
 import '../../state/clock_format.dart' show formatClockOf;
@@ -2263,9 +2264,7 @@ Future<void> _syncRing(BuildContext c, String? family) async {
   final messenger = ScaffoldMessenger.maybeOf(c);
   messenger?.showSnackBar(
       SnackBar(content: Text(l?.devicesSyncingTheRing ?? 'Syncing the ring…')));
-  final ok = switch (family) {
-    _ => await OuraLink.instance.sync(),
-  };
+  final ok = await syncWearable(family ?? kOura.id);
   if (!c.mounted) return;
   // OURA ONLY: the other ring families have no category seam, and their
   // `false` keeps its existing generic sentence. Oura's `false` names its

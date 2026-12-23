@@ -23,16 +23,7 @@ import '../ble/adapters/host.dart' show BandHost;
 import '../ble/adapters/whoop_gen4.dart' show WhoopFramedAdapter;
 import '../ble/ble_engine.dart';
 import '../ble/ble_state.dart' show AlarmConfirmation;
-import '../ble/colmi_link.dart';
-import '../ble/helio_strap_link.dart';
 import '../ble/session_link.dart';
-import '../ble/coros_link.dart';
-import '../ble/garmin_link.dart';
-import '../ble/miband_link.dart';
-import '../ble/oura_link.dart';
-import '../ble/pebble_link.dart';
-import '../ble/polar_loop_link.dart';
-import '../ble/ultrahuman_link.dart';
 import '../compute/derivation_engine.dart';
 import '../compute/profile.dart';
 import '../data/db.dart';
@@ -47,6 +38,7 @@ import 'high_freq_wake_window.dart';
 import 'reset_gate.dart';
 import 'paired_device.dart';
 import 'sync_policy.dart';
+import 'wearable_sync.dart';
 
 /// Headless mirror of the foreground `AlarmConfirmation` self-heal: an
 /// ALARM_SET event (56) means the strap has this arm latched, independent of
@@ -428,80 +420,15 @@ Future<bool> runHeadlessSync({BandLease? lease}) async {
 /// here no-ops when its device is not paired, so it is the one generic "sync
 /// what is paired" there is.
 Future<void> syncPairedSensors() async {
-  // Piggyback paired sensors on the same OS wake window, after the band
-  // work is fully done so neither can ever delay or interfere with WHOOP's
-  // own timing. Both `sync()` calls already no-op when nothing is paired
-  // and never throw, but this is the one shared headless entry point (every
-  // wake source funnels through runHeadlessSync via HeadlessSyncGate) so a
-  // failure in either must not be allowed to escape and mark the WHOOP
-  // cycle as errored.
-  try {
-    await OuraLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] oura sync skipped: $e');
-  }
-  // Same piggyback, same reasoning: CorosLink.sync() no-ops when nothing is
-  // paired and never throws, but this is the one shared headless entry
-  // point, so a failure here must not escape either.
-  try {
-    await CorosLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] coros sync skipped: $e');
-  }
-  // Same piggyback, same reasoning: GarminLink.sync() no-ops when nothing
-  // is paired and never throws, but this is the one shared headless entry
-  // point, so a failure here must not escape either.
-  try {
-    await GarminLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] garmin sync skipped: $e');
-  }
-  // Same piggyback, same reasoning: UltrahumanLink.sync() no-ops when
-  // nothing is paired and never throws, but this call must not be allowed
-  // to escape and mark the WHOOP cycle as errored either way.
-  try {
-    await UltrahumanLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] ultrahuman sync skipped: $e');
-  }
-  // Same reasoning, same slot, for a paired Mi Band: MiBand234Link.sync()
-  // also no-ops when nothing is paired and never throws, but guard it
-  // anyway so a surprise failure here still can't mark the WHOOP cycle
-  // errored.
-  try {
-    await MiBand234Link.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] miband234 sync skipped: $e');
-  }
-  // Same piggyback, same reasoning: a bounded connect-drain window that
-  // no-ops when nothing is paired and must never mark the WHOOP cycle
-  // errored on its own failure.
-  try {
-    await PebbleLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] pebble sync skipped: $e');
-  }
-  // Same piggyback: a Polar Loop sync no-ops when unpaired and must never mark
-  // the WHOOP cycle errored on its own failure.
-  try {
-    await PolarLoopLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] polar_loop sync skipped: $e');
-  }
-  // Same piggyback, same reasoning: no-ops when unpaired, must never let a
-  // failure here mark the WHOOP cycle as errored.
-  try {
-    await ColmiLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] colmi sync skipped: $e');
-  }
-  // Same piggyback, same reasoning: no-ops when unpaired (and also when no
-  // auth key is stored yet — see `HelioStrapLink.sync`'s own doc), must
-  // never let a failure here mark the WHOOP cycle as errored.
-  try {
-    await HelioStrapLink.instance.sync();
-  } catch (e) {
-    debugPrint('[bgsync] helio_strap sync skipped: $e');
+  // Each sync no-ops when its device is not paired and none should throw, but
+  // this is the one shared headless entry point, so a failure in one must
+  // neither stop the others nor mark the WHOOP cycle as errored.
+  for (final id in kWearableSyncs.keys) {
+    try {
+      await syncWearable(id);
+    } catch (e) {
+      debugPrint('[bgsync] $id sync skipped: $e');
+    }
   }
   // Thermometer and scales: same piggyback; each no-ops when unpaired and
   // only reaches a device that happens to be awake and nearby.

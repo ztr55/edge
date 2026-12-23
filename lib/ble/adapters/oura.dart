@@ -604,6 +604,10 @@ class OuraAdapter extends BandAdapter {
             if (ds < persist) persist = ds;
           }
         }
+        if (persist < cursor) {
+          link.log('oura: readings since $persist wait for a clock record; '
+              'the bookmark stays there, not at $cursor.');
+        }
         yield BandNote('oura_cursor_ds', persist);
         if (s.bytesLeft > 0) continue;
         // Nothing left NOW, but the ring is still analysing the night: its
