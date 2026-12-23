@@ -16,6 +16,7 @@ import 'state/units_controller.dart';
 import 'sync/headless_boot.dart';
 import 'sync/ios_bg_task.dart';
 import 'sync/ios_shortcut_sync.dart';
+import 'sync/wearable_sync.dart';
 import 'theme/theme_controller.dart';
 import 'widget/widget_service.dart';
 import 'telemetry/firebase_bridge.dart';
@@ -127,6 +128,8 @@ Future<void> main() async {
   await _safeInit('IosBgTask', IosBgTask.init);
   // Android: headless auto-connect after reboot (no-op if a view is attached or iOS).
   await _safeInit('HeadlessBoot', maybeHeadlessBoot);
+  // Android: the hourly sync of a ring or watch (no-op on iOS).
+  await _safeInit('WearableWake', WearableWake.init);
   await _safeInit('WidgetService', WidgetService.init);
   await _safeInit('NotificationService', NotificationService.instance.init);
   // prefs + directory listing only; no network.

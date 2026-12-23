@@ -3,11 +3,13 @@
 
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ble/adapters/_registry.dart';
 import 'package:openstrap_edge/compute/inputs/canonical.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/sync/background_sync.dart';
+import 'package:openstrap_edge/sync/headless_gate.dart';
 import 'package:openstrap_edge/sync/reset_gate.dart';
 import 'package:openstrap_edge/sync/sync_policy.dart';
 import 'package:openstrap_edge/sync/wearable_sync.dart';
@@ -122,6 +124,60 @@ void main() {
       await LocalDb.setCursor(wearableEnabledCursor(kOura.id), '0');
       expect(await WearableAutoSync.run('t'), isFalse);
       expect(calls, 0);
+    });
+
+    group('the hourly wake', () {
+      const ch = MethodChannel('openstrap/wearable_sync');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      late List<String> native;
+      var waiting = true;
+
+      setUp(() {
+        HeadlessSyncGate.resetForTest();
+        native = [];
+        waiting = true;
+        messenger.setMockMethodCallHandler(ch, (call) async {
+          native.add(call.method);
+          return call.method == 'takeWake' ? waiting : null;
+        });
+      });
+      tearDown(() => messenger.setMockMethodCallHandler(ch, null));
+
+      test('syncs, then releases the worker', () async {
+        final gate = Completer<bool>();
+        ringSync = () => gate.future;
+        final wake = WearableWake.onWake();
+        await pumpEventQueue();
+        expect(native, ['takeWake'], reason: 'released before the sync ended');
+        gate.complete(true);
+        await wake;
+        expect(calls, 1);
+        expect(native, ['takeWake', 'wakeDone']);
+      });
+
+      test('does nothing without a waiting wake', () async {
+        waiting = false;
+        await WearableWake.onWake();
+        expect(calls, 0);
+        expect(native, ['takeWake']);
+      });
+
+      test('releases the worker when another sync holds the gate', () async {
+        final other = Completer<void>();
+        final held = HeadlessSyncGate.tryRun('other', () => other.future);
+        await WearableWake.onWake();
+        expect(calls, 0);
+        expect(native, ['takeWake', 'wakeDone']);
+        other.complete();
+        await held;
+      });
+
+      test('releases the worker when the sync fails', () async {
+        ringSync = () async => throw StateError('radio');
+        await WearableWake.onWake();
+        expect(native, ['takeWake', 'wakeDone']);
+      });
     });
 
     test('nothing starts, and nothing is remembered, across a reset',

@@ -164,7 +164,8 @@ import '../sync/sync_policy.dart'
         BandPromptRequest,
         recordTimestampUntrusted;
 import '../sync/update_service.dart';
-import '../sync/wearable_sync.dart' show WearableAutoSync;
+import '../sync/wearable_sync.dart'
+    show WearableAutoSync, WearableWake;
 import '../telemetry/telemetry_service.dart';
 import '../telemetry/health_uploader.dart';
 import '../widget/widget_service.dart';
@@ -587,6 +588,9 @@ class AppState extends ChangeNotifier {
     final adapter = (await activeWearable())?.$2;
     final on = adapter != null;
     if (seq != _wearableSourceSeq) return;
+    // Before the no-change return: the schedule outlives this process, so what
+    // it was last set to is not known here.
+    unawaited(WearableWake.setScheduled(on && !isPaired));
     if (on == _wearableSource && adapter == _wearableAdapter) return;
     _wearableSource = on;
     _wearableAdapter = adapter;

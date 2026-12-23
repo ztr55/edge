@@ -94,6 +94,7 @@ object NativeChannels {
         // so the channel exists headless; the sensor listener itself arms on the first
         // Dart call, which only happens when the user has phone steps switched on.
         PhoneStepCounter.register(engine, app)
+        WearableSyncWorker.register(engine, app)
 
         MethodChannel(engine.dartExecutor.binaryMessenger, EDGE_TRACKING_CHANNEL)
             .setMethodCallHandler { call, result ->

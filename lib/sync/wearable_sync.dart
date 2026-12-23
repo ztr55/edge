@@ -2,11 +2,15 @@
 // band. A band holds a live link and is caught up by its own session; a
 // wearable is connected, drained and let go, so something has to decide when.
 //
-// When a run is due is [WearableSyncPolicy]'s decision.
+// Two triggers, one path ([WearableAutoSync.run]): the app coming to the
+// foreground, and the hourly Android wake ([WearableWake]). When a run is due
+// is [WearableSyncPolicy]'s decision.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../ble/adapters/_registry.dart';
 import '../ble/colmi_link.dart';
@@ -21,6 +25,7 @@ import '../ble/ultrahuman_link.dart';
 import '../compute/inputs/canonical.dart' show activeWearable;
 import '../data/db.dart';
 import 'file_log.dart';
+import 'headless_gate.dart';
 import 'paired_device.dart';
 import 'reset_gate.dart';
 import 'sync_policy.dart';
@@ -78,7 +83,8 @@ class WearableAutoSync {
   static int? _lastTrySec;
 
   /// Sync the active wearable if [WearableSyncPolicy.due]. True when a sync
-  /// ran and completed. Never throws. A call during a run joins it.
+  /// ran and completed. Never throws. A call during a run joins it, so the
+  /// Android wake keeps its process alive for a sync the app started.
   static Future<bool> run(String trigger) =>
       _running ??= _run(trigger).whenComplete(() => _running = null);
 
@@ -112,5 +118,52 @@ class WearableAutoSync {
   static void resetForTest() {
     _running = null;
     _lastTrySec = null;
+  }
+}
+
+/// The hourly Android wake (WearableSyncWorker.kt). It runs in the app's own
+/// engine and isolate, so it shares [WearableAutoSync] and every link's state
+/// with the app. iOS has its own background task (ios_bg_task.dart).
+class WearableWake {
+  WearableWake._();
+
+  static const _ch = MethodChannel('openstrap/wearable_sync');
+  static const String gateOwner = 'android_wearable_wake';
+
+  /// Call once from main(): listens for wakes, and takes the one that started
+  /// this process, if any.
+  static Future<void> init() async {
+    if (!Platform.isAndroid) return;
+    _ch.setMethodCallHandler((call) async {
+      if (call.method == 'wake') unawaited(onWake());
+    });
+    unawaited(onWake());
+  }
+
+  /// Take a waiting wake and run the sync. The worker is released either way.
+  @visibleForTesting
+  static Future<void> onWake() async {
+    try {
+      if (await _ch.invokeMethod<bool>('takeWake') != true) return;
+      try {
+        await HeadlessSyncGate.tryRun<bool>(
+            gateOwner, () => WearableAutoSync.run('hourly'));
+      } finally {
+        await _ch.invokeMethod<void>('wakeDone');
+      }
+    } catch (e) {
+      _log('wake failed: $e');
+    }
+  }
+
+  /// Keep the hourly schedule while a wearable is the only source, drop it
+  /// otherwise. Safe to call repeatedly.
+  static Future<void> setScheduled(bool on) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _ch.invokeMethod<void>(on ? 'schedule' : 'cancel');
+    } catch (e) {
+      _log('schedule failed: $e');
+    }
   }
 }
