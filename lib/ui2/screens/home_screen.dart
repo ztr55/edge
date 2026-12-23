@@ -286,7 +286,8 @@ bool syncingNowOf(BuildContext c) {
 /// on AppState's ~1 Hz heartbeat.
 DateTime? lastDataAtOf(BuildContext c) {
   try {
-    return c.select<AppState, DateTime?>((a) => a.lastRecordAt);
+    return c.select<AppState, DateTime?>(
+        (a) => a.lastRecordAt ?? (a.isPaired ? null : a.wearableDataAt));
   } catch (_) {
     return null;
   }
@@ -325,7 +326,7 @@ String syncedThroughLabel(DateTime? at, String? todayId,
   if (at == null) {
     return timeUnknown
         ? (l?.homeSyncedTimeUnknown ?? 'Band data, clock not set')
-        : (l?.homeSyncedNever ?? 'No band data yet');
+        : (l?.homeSyncedNever ?? 'No data yet');
   }
   final today = todayId == null ? null : DateTime.tryParse(todayId);
   final isToday = today != null &&
@@ -463,6 +464,15 @@ String? heldOverNightOf(Map<String, dynamic> today) {
   return st['showing_prior_overnight'] == true
       ? st['overnight_day']?.toString()
       : null;
+}
+
+/// [heldOverNightOf], but only a night that WAS scored: null when that day
+/// settled without sleep, which the Sleep tab opens as "No night to show".
+String? lastScoredNightOf(Map<String, dynamic> today) {
+  final st = today['status'];
+  return st is Map && st['overnight_slept'] == false
+      ? null
+      : heldOverNightOf(today);
 }
 
 /// Why today has no overnight figures, or null when it has its own.
@@ -2122,6 +2132,9 @@ class HomeData {
   /// as one.
   final String? heldOverNight;
 
+  /// The newest settled day had no sleep in it, so there is no night to name.
+  final bool settledWithoutSleep;
+
   /// The illness watch's own state — 'green' / 'amber' / 'red', or null before
   /// it has the 7 nights of baseline it needs. Home renders it only when it is
   /// amber or red; see the exception noted at the top of this file.
@@ -2188,6 +2201,7 @@ class HomeData {
     this.bedtime = Metric.empty,
     this.strainTarget,
     this.heldOverNight,
+    this.settledWithoutSleep = false,
     this.illnessState,
     this.illnessDay,
     this.illnessZ,
@@ -2236,6 +2250,7 @@ class HomeData {
         respProvisional: respProvisional,
         skinTempProvisional: skinTempProvisional,
         heldOverNight: heldOverNight,
+        settledWithoutSleep: settledWithoutSleep,
         illnessState: state,
         illnessDay: day,
         illnessZ: z,
@@ -2448,7 +2463,9 @@ class HomeData {
     return HomeData(
       name: profile['name']?.toString(),
       dayId: (today['status'] as Map?)?['today_day']?.toString(),
-      heldOverNight: heldOver,
+      heldOverNight: lastScoredNightOf(today),
+      settledWithoutSleep:
+          heldOver != null && lastScoredNightOf(today) == null,
       illnessState: illness is Map ? illness['state']?.toString() : null,
       illnessDay: illness is Map ? illness['date']?.toString() : null,
       illnessZ: illness is Map ? (illness['z'] as num?)?.toDouble() : null,
@@ -2835,7 +2852,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
     if (syncing) {
       return StatusCard(
-        l?.homeSyncingTitle ?? 'Syncing with your band',
+        l?.homeSyncingTitle ?? 'Syncing with your device',
         l?.homeSyncingBody ?? 'Pulling data now — this can take a few minutes '
             'on a full backlog.',
         leading: spinner,
@@ -2854,7 +2871,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     }
     if (_syncTapped) {
       return StatusCard(
-        l?.homeConnectingTitle ?? 'Connecting to your band',
+        l?.homeConnectingTitle ?? 'Connecting to your device',
         l?.homeConnectingBody ?? 'Hang on — this usually takes a few seconds.',
         leading: spinner,
       );
@@ -2882,7 +2899,9 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
     final sync = syncOf(c);
     return StatusCard(
-      d.heldOverNight == null
+      d.settledWithoutSleep
+          ? (l?.sleepDetailNoNightTitle ?? 'No night to show')
+          : d.heldOverNight == null
           ? (l?.homeNothingDerivedTitle ?? 'No nights scored yet')
           : (l?.homeNothingTodayTitle ?? 'Nothing recorded for today'),
       d.heldOverNight == null

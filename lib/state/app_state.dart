@@ -67,6 +67,7 @@ import '../compute/inputs/canonical.dart'
     show
         activeWearable,
         flagOnOrPrimary,
+        isWearableRow,
         wearableLastTs,
         onWearableDaysChanged,
         refreshSessionSensorSources,
@@ -162,6 +163,7 @@ import '../sync/sync_policy.dart'
     show
         BandPromptPolicy,
         BandPromptRequest,
+        plausibleRecordInstant,
         recordTimestampUntrusted;
 import '../sync/update_service.dart';
 import '../sync/wearable_sync.dart'
@@ -577,6 +579,16 @@ class AppState extends ChangeNotifier {
   String? _wearableAdapter;
   String? get wearableAdapter => _wearableAdapter;
 
+  /// How far the active wearable's data reaches: the same question
+  /// [lastRecordAt] answers for the band, off its newest reading.
+  DateTime? get wearableDataAt {
+    if (!_wearableSource) return null;
+    final row = _sensors
+        .where((r) => r['adapter_id'] == _wearableAdapter)
+        .firstOrNull;
+    return plausibleRecordInstant((row?[LocalDb.newestReadingKey] as num?)?.toInt());
+  }
+
   /// Bumped by every [refreshWearableSource] and by a reset, so only the
   /// newest read may write [_wearableSource].
   int _wearableSourceSeq = 0;
@@ -638,7 +650,14 @@ class AppState extends ChangeNotifier {
     final rows = await LocalDb.deviceRows();
     _sensors = [
       for (final r in rows)
-        if (r['id'] != LocalDb.kPrimaryDeviceId) r,
+        if (r['id'] != LocalDb.kPrimaryDeviceId)
+          isWearableRow(r)
+              ? {
+                  ...r,
+                  LocalDb.newestReadingKey:
+                      await LocalDb.newestReadingSec(r['id'] as String),
+                }
+              : r,
     ];
     final ids = [for (final r in _sensors) r['id'] as String];
     final kept = (await flagOnOrPrimary(ids)).toSet();

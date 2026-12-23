@@ -141,7 +141,7 @@ class ReadinessData {
       ],
       inputsUsed: (v['inputs_used'] as num?)?.toInt() ?? 0,
       insightsStale: staleReasonOf(cd),
-      heldOverNight: heldOverNightOf(today),
+      heldOverNight: lastScoredNightOf(today),
       series: denseDays(pointsOf(chart), 90),
       anchor: DateTime.now(),
       // Only read when there is nothing to explain away — a scored day has no

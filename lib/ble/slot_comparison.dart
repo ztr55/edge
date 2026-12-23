@@ -158,6 +158,28 @@ const String kReasonPebble2Only = 'capReasonPebble2Only';
 /// [kReasonPebble2Only] on a row that is also an estimate on Pebble 2.
 const String kReasonPebble2OnlyEstimated = 'capReasonPebble2OnlyEstimated';
 
+/// This device could fill the row and has not, lately ([withServedRows]).
+const String kReasonNoValueLately = 'capReasonNoValueLately';
+
+/// [c] as one paired device bears it out: [served] is what its rows held
+/// lately (`rowsServedLately`). A row without a value is no longer claimed,
+/// and a sleep row is not credited to stages the device never sent.
+SlotComparison withServedRows(SlotComparison c, Set<String> served) =>
+    SlotComparison(
+      slot: c.slot,
+      workoutsOnly: c.workoutsOnly,
+      everyDay: SlotSide(doesNotSend: c.everyDay.doesNotSend, sends: {
+        for (final MapEntry(:key, :value) in c.everyDay.sends.entries)
+          key: !served.contains(kCapabilityRow[key])
+              ? _when(kReasonNoValueLately)
+              : (value.reasonKey == kReasonOwnStages ||
+                          value.reasonKey == kReasonOwnStagesRing) &&
+                      !served.contains('sleep_stages')
+                  ? _native
+                  : value,
+      }),
+    );
+
 /// l10n key of each capability's user-facing name.
 const Map<DeviceCapability, String> kCapabilityLabelKey = <DeviceCapability, String>{
   DeviceCapability.sleep: 'capLabelSleep',

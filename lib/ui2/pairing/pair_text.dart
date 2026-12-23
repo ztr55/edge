@@ -43,6 +43,7 @@ String? capabilityReason(AppLocalizations l, CapabilityStatus s) =>
         kReasonOwnStages => l.capReasonOwnStages,
         kReasonLiveSessions => l.capReasonLiveSessions,
         kReasonUnconfirmed => l.capReasonUnconfirmed,
+        kReasonNoValueLately => l.capReasonNoValueLately,
         kReasonPebble2Only => l.capReasonPebble2Only,
         kReasonPebble2OnlyEstimated => l.capReasonPebble2OnlyEstimated,
         _ => null,

@@ -3714,6 +3714,20 @@ class LocalDb {
   static final StreamController<String> deviceRowChanged =
       StreamController<String>.broadcast();
 
+  /// Where a device row handed to the screens carries [newestReadingSec].
+  static const String newestReadingKey = 'newest_reading_sec';
+
+  /// Unix second of the newest reading held from [id], or null with none. Not
+  /// `last_seen`, which is when it last SYNCED: a sync that broke off early
+  /// leaves the two days apart.
+  static Future<int?> newestReadingSec(String id) async {
+    final rows = await (await instance).rawQuery(
+        'SELECT rec_ts FROM decoded_onehz WHERE device_id = ? '
+        'ORDER BY ts_ms DESC LIMIT 1',
+        [id]);
+    return rows.isEmpty ? null : (rows.first['rec_ts'] as num?)?.toInt();
+  }
+
   /// A sync with [id] committed data: stamp `last_seen` now.
   static Future<void> markDeviceSynced(String id) async {
     if (id == kPrimaryDeviceId) return;

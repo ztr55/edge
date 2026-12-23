@@ -110,7 +110,9 @@ class SlotTable extends StatelessWidget {
         ]),
         SlotMark(r.everyDay != null, capability: r.capability,
             slot: DeviceSlot.everyDay, reason: r.everyDay?.kind == CapabilityKind.conditional
-                ? capabilityReason(l, r.everyDay!) : null, key: ValueKey('slot-everyDay-$k')),
+                ? capabilityReason(l, r.everyDay!) : null,
+            waiting: r.everyDay?.reasonKey == kReasonNoValueLately,
+            key: ValueKey('slot-everyDay-$k')),
         SlotMark(r.workouts != null, capability: r.capability,
             slot: DeviceSlot.workoutsOnly, reason: r.workouts?.kind == CapabilityKind.conditional
                 ? capabilityReason(l, r.workouts!) : null, key: ValueKey('slot-workoutsOnly-$k')),
@@ -135,25 +137,31 @@ class SlotTable extends StatelessWidget {
 }
 
 /// A check on a green tint where the column sends the row, a muted cross where
-/// it does not. Announces the capability, column and status to a screen reader.
+/// it does not, a clock where it could and has not lately. Announces the
+/// capability, column and status to a screen reader.
 class SlotMark extends StatelessWidget {
-  final bool sends;
+  final bool sends, waiting;
   final DeviceCapability capability;
   final DeviceSlot slot;
   final String? reason;
   const SlotMark(this.sends,
-      {super.key, required this.capability, required this.slot, this.reason});
+      {super.key,
+      required this.capability,
+      required this.slot,
+      this.reason,
+      this.waiting = false});
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     final l = pairL10n(c);
-    final status = sends ? l.slotSendsHeading : l.slotDoesntSendHeading;
+    final status =
+        sends && !waiting ? l.slotSendsHeading : l.slotDoesntSendHeading;
     return Semantics(
       label: l.slotCapabilityStatus(capabilityLabel(l, capability),
           slotLabel(l, slot), reason == null ? status : '$status. $reason'),
       excludeSemantics: true,
-      child: sends
+      child: sends && !waiting
           ? Container(
               width: 24,
               height: 24,
@@ -165,7 +173,8 @@ class SlotMark extends StatelessWidget {
           : SizedBox(
               width: 24,
               height: 24,
-              child: Icon(LucideIcons.x, size: 16, color: p.ink3)),
+              child: Icon(waiting ? LucideIcons.clock : LucideIcons.x,
+                  size: 16, color: p.ink3)),
     );
   }
 }

@@ -597,7 +597,13 @@ class WearableDetail extends StatelessWidget {
 class WearableUnlocks extends StatelessWidget {
   final String adapterId;
   final bool always;
-  const WearableUnlocks(this.adapterId, {super.key, this.always = false});
+
+  /// The rows that had a value lately, for a PAIRED device: the others leave
+  /// their group for one that says so. Null (before pairing) lists what the
+  /// column can fill.
+  final Set<String>? served;
+  const WearableUnlocks(this.adapterId,
+      {super.key, this.always = false, this.served});
 
   @override
   Widget build(BuildContext c) {
@@ -613,13 +619,19 @@ class WearableUnlocks extends StatelessWidget {
     bool withStrap(String row) =>
         caps[row] == MetricClass.unavailable &&
         column[row]!.reason == Why.needsStrap;
+    bool waiting(String row) =>
+        served != null &&
+        caps[row] != MetricClass.unavailable &&
+        !served!.contains(row);
+    bool fills(String row, MetricClass k) => caps[row] == k && !waiting(row);
     final groups = [
-      (l.wearableUnlocksOurs, C.green, (String r) => caps[r] == MetricClass.ours),
+      (l.wearableUnlocksOurs, C.green, (String r) => fills(r, MetricClass.ours)),
       (l.wearableUnlocksStrap, C.green, withStrap),
       (l.wearableUnlocksDevice, C.blue,
-          (String r) => caps[r] == MetricClass.device),
+          (String r) => fills(r, MetricClass.device)),
       (l.wearableUnlocksEstimated, C.orange,
-          (String r) => caps[r] == MetricClass.estimated),
+          (String r) => fills(r, MetricClass.estimated)),
+      (l.capReasonNoValueLately, C.n500, waiting),
       (l.wearableUnlocksNone, C.n500,
           (String r) => caps[r] == MetricClass.unavailable && !withStrap(r)),
     ];
@@ -646,6 +658,43 @@ class WearableUnlocks extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Reads which rows [deviceId] filled lately ([rowsServedLately]) and hands
+/// them to [builder]; null until read, and for a device whose days are not the
+/// ones worked out.
+class ServedRows extends StatefulWidget {
+  final String deviceId;
+  final Widget Function(BuildContext, Set<String>?) builder;
+  const ServedRows({super.key, required this.deviceId, required this.builder});
+
+  @override
+  State<ServedRows> createState() => _ServedRowsState();
+}
+
+class _ServedRowsState extends State<ServedRows> with RevisionReload {
+  Set<String>? _served;
+
+  @override
+  void initState() {
+    super.initState();
+    reload();
+  }
+
+  @override
+  Future<void> reload() async {
+    final t = beginRead(#served);
+    Set<String>? rows;
+    try {
+      rows = await rowsServedLately(widget.deviceId);
+    } catch (_) {
+      // Not known: the page then says what such a device can fill.
+    }
+    if (stillNewest(#served, t)) setState(() => _served = rows);
+  }
+
+  @override
+  Widget build(BuildContext c) => widget.builder(c, _served);
 }
 
 /// The rows a Home card and the Health tab draw off the active wearable.
@@ -829,8 +878,14 @@ Widget wearableSettingsGroup(BuildContext c) => ListenableBuilder(
 /// no number.
 class DeviceUseSwitch extends StatefulWidget {
   final String deviceId, adapterId;
+
+  /// See [WearableUnlocks.served].
+  final Set<String>? served;
   const DeviceUseSwitch(
-      {super.key, required this.deviceId, required this.adapterId});
+      {super.key,
+      required this.deviceId,
+      required this.adapterId,
+      this.served});
 
   @override
   State<DeviceUseSwitch> createState() => _DeviceUseSwitchState();
@@ -914,7 +969,7 @@ class _DeviceUseSwitchState extends State<DeviceUseSwitch> {
           ),
           if (wearable) ...[
             const SizedBox(height: S.x5),
-            WearableUnlocks(w.adapter, always: true),
+            WearableUnlocks(w.adapter, always: true, served: widget.served),
           ],
         ]),
         );

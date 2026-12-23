@@ -1,7 +1,7 @@
 // a paired device's own card, said plainly: where it fits ("Every day" or
 // "Workouts only"), and THE table the pairing sheets show, with the column it
-// is not in faded. The note says which switch it waits for; the switch itself
-// sits right under the card (DeviceUseSwitch).
+// is not in faded. With what the device's days held lately ([served]) the
+// table says what THIS device fills, not only what its kind can.
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -22,7 +22,12 @@ class DeviceSlotCard extends StatelessWidget {
   final BandEntry entry;
   final DeviceSlot slot;
 
-  const DeviceSlotCard({super.key, required this.entry, required this.slot});
+  /// The column's rows that had a value lately (`rowsServedLately`); null when
+  /// that is not known.
+  final Set<String>? served;
+
+  const DeviceSlotCard(
+      {super.key, required this.entry, required this.slot, this.served});
 
   @override
   Widget build(BuildContext c) {
@@ -48,7 +53,11 @@ class DeviceSlotCard extends StatelessWidget {
           ],
         ),
         const SizedBox(height: S.x3),
-        SlotTable(comparison: slotComparisonFor(entry), dim: other),
+        SlotTable(
+            comparison: served == null
+                ? slotComparisonFor(entry)
+                : withServedRows(slotComparisonFor(entry), served!),
+            dim: other),
         slot == DeviceSlot.everyDay
             ? PairNote(LucideIcons.flaskConical, l.pairWearableCardNote,
                 color: C.orange)

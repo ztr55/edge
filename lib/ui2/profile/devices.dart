@@ -103,7 +103,8 @@ import '../onboarding/profile_setup.dart' show formatDay;
 import '../ui2.dart';
 import 'profile.dart';
 import 'settings.dart' show backToRoot;
-import 'wearable_numbers.dart' show DeviceUseSwitch, WearableDayScreen;
+import 'wearable_numbers.dart'
+    show DeviceUseSwitch, ServedRows, WearableDayScreen;
 
 /// Measurement quality, which is the ONLY thing that decides precedence.
 enum SourceTier {
@@ -115,10 +116,10 @@ enum SourceTier {
     C.green,
   ),
 
-  /// Optical pulse at the wrist. Everything this app ships today.
+  /// Optical pulse, at the wrist or on a finger.
   wristOptical(
     2,
-    'Wrist optical pulse',
+    'Optical pulse at the wrist or finger',
     'Continuous 24/7 pulse, sleep and temperature. Beat timing is inferred '
         'from a pulse wave, so HRV here is PRV.',
     C.blue,
@@ -869,7 +870,14 @@ class HealthSource {
   /// The battery pack's own charge, while one sits on the band. Null when
   /// there is no pack, or no live link to say so.
   final double? batteryPackPct;
+  /// The newest reading held from it.
   final DateTime? lastData;
+
+  /// When a device that syncs in sessions last did, and whether its link is up
+  /// right now. Such a device is [connected] by having synced recently, which
+  /// is not a connection a user can check.
+  final DateTime? lastSync;
+  final bool live;
 
   /// True for the PRIMARY band — the only source the offload engine drives,
   /// and the only one with band controls (rename, find, battery forecast).
@@ -922,6 +930,8 @@ class HealthSource {
     this.charging = false,
     this.batteryPackPct,
     this.lastData,
+    this.lastSync,
+    this.live = false,
     this.isBand = false,
     this.timeUnknown = false,
     this.deviceId,
@@ -996,10 +1006,23 @@ SourceTier? tierNamed(Object? name) {
 double? sensorRowBatteryPct(Map<String, Object?> r) =>
     (r['battery_pct'] as num?)?.toDouble();
 
-/// Last time a sync committed data (or the pairing, before any).
-DateTime? sensorRowLastData(Map<String, Object?> r) => r['last_seen'] == null
-    ? null
-    : DateTime.fromMillisecondsSinceEpoch((r['last_seen'] as num).toInt() * 1000);
+/// A wearable's newest reading; for any other device, whose readings are not
+/// looked up, the last time it delivered some (or the pairing, before any).
+DateTime? sensorRowLastData(Map<String, Object?> r) => _rowTime(r[
+    r.containsKey(LocalDb.newestReadingKey)
+        ? LocalDb.newestReadingKey
+        : 'last_seen']);
+
+/// Last time a sync committed data. Null before the first: pairing stamps
+/// `last_seen` equal to `first_seen`.
+DateTime? sensorRowLastSync(Map<String, Object?> r) {
+  final seen = r['last_seen'], first = r['first_seen'];
+  return seen is num && first is num && seen <= first ? null : _rowTime(seen);
+}
+
+DateTime? _rowTime(Object? sec) => sec is num
+    ? DateTime.fromMillisecondsSinceEpoch(sec.toInt() * 1000)
+    : null;
 
 /// True when a sync landed data after pairing (pairing stamps `last_seen`
 /// equal to `first_seen`) and did so within the last week. A ring that never
@@ -1041,6 +1064,8 @@ HealthSource refreshedSensorSource(
     charging: s.charging,
     batteryPackPct: s.batteryPackPct,
     lastData: sensorRowLastData(r),
+    lastSync: sensorRowLastSync(r),
+    live: s.live,
     isBand: s.isBand,
     deviceId: s.deviceId,
     family: s.family,
@@ -1121,6 +1146,8 @@ List<HealthSource> liveSources(AppState app,
                   sensorRowHasRecentData(r)),
           batteryPct: sensorRowBatteryPct(r),
           lastData: sensorRowLastData(r),
+          lastSync: sensorRowLastSync(r),
+          live: liveAdapterIds.contains(r['adapter_id']),
           isBand: false,
           deviceId: r['id'] as String?,
           family: r['adapter_id'] as String?,
@@ -1705,7 +1732,15 @@ class MyDevicesView extends StatelessWidget {
                   // empty one is now a genuine invitation rather than a dead
                   // end.
                   ...[
-                    TierRow(t, filled: sources.any((s) => s.tier == t)),
+                    // A ring or watch carries no rung of its own (nothing is
+                    // ranked by it), but an optical pulse is what it is.
+                    TierRow(t,
+                        filled: sources.any((s) =>
+                            s.tier == t ||
+                            (t == SourceTier.wristOptical &&
+                                s.connected &&
+                                slotDeviceOf(s)?.slot ==
+                                    DeviceSlot.everyDay))),
                     const SizedBox(height: S.x3),
                   ],
                 ],
@@ -1738,11 +1773,16 @@ extension _PairSection on MyDevicesView {
         !s.flagOff &&
         s.connected &&
         slotDeviceOf(s)?.slot == DeviceSlot.everyDay);
+    final mainWearable = sources.any((s) =>
+        !s.flagOff && slotDeviceOf(s)?.slot == DeviceSlot.everyDay);
     final al = AppLocalizations.of(c);
     final children = <Widget>[
       // ONE card for the band, paired or not, so the section keeps its
       // height when the state flips: the status and the action in one box.
-      if ((!hasBand && onPair != null) || (hasBand && band != null))
+      // Not beside a ring or watch in use: there is one main device, and
+      // pairing a band is refused while that is it.
+      if ((!hasBand && onPair != null && !mainWearable) ||
+          (hasBand && band != null))
         _YourBandCard(
           bandName: hasBand ? band?.displayName(c) : null,
           bandState: hasBand && band != null
@@ -1899,9 +1939,12 @@ String sourceState(HealthSource s) {
   // resting state and not a fault — and a sensor whose tier could not be named
   // falls back to the phone's rung, where this function would otherwise have
   // told the user their chest strap was reporting steps.
-  // A ring or watch fills whole days, so a workout never arms it: it reads
-  // as a band does, by sync and link, below.
+  // A ring or watch fills whole days, so a workout never arms it. It has no
+  // standing link either: when it last synced is what there is to say.
   final wearable = slotDeviceOf(s)?.slot == DeviceSlot.everyDay;
+  if (wearable && !s.live) {
+    return s.lastSync == null ? 'Not synced yet' : 'Last sync';
+  }
   if (s.deviceId != null && !wearable) {
     if (s.connected) return 'Streaming beats';
     // A source with no rung supplies no signal, so there is nothing for a
@@ -1918,6 +1961,12 @@ String sourceState(HealthSource s) {
 
 String _localizedSourceState(BuildContext c, HealthSource s) {
   final l = AppLocalizations.of(c);
+  if (!s.live && slotDeviceOf(s)?.slot == DeviceSlot.everyDay) {
+    final at = s.lastSync;
+    if (at == null) return l?.devicesNotSyncedYet ?? 'Not synced yet';
+    final when = formatDayTime(at, l);
+    return l?.devicesLastSyncAt(when) ?? 'Last sync: $when';
+  }
   if (s.deviceId != null && slotDeviceOf(s)?.slot != DeviceSlot.everyDay) {
     if (s.connected) return l?.devicesStreamingBeats ?? 'Streaming beats';
     return s.tier == null
@@ -2782,10 +2831,20 @@ class DeviceDetailView extends StatelessWidget {
                   const SizedBox(height: S.x5),
                 ],
                 if (slotDeviceOf(s) case final d?) ...[
-                  DeviceSlotCard(entry: d.entry, slot: d.slot),
-                  const SizedBox(height: S.x4),
-                  // The switch the card's note names, right under it.
-                  DeviceUseSwitch(deviceId: s.deviceId!, adapterId: d.entry.id),
+                  ServedRows(
+                    deviceId: s.deviceId!,
+                    builder: (c, served) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          DeviceSlotCard(
+                              entry: d.entry, slot: d.slot, served: served),
+                          const SizedBox(height: S.x4),
+                          DeviceUseSwitch(
+                              deviceId: s.deviceId!,
+                              adapterId: d.entry.id,
+                              served: served),
+                        ]),
+                  ),
                 ] else if (s.tier case final t?) ...[
                   TierRow(t, filled: true),
                   const SizedBox(height: S.x5),
@@ -2833,13 +2892,19 @@ class DeviceDetailView extends StatelessWidget {
                       else
                         _firmwareRow(l, null),
                       Divider(color: p.line, height: 1),
-                      SetRow(LucideIcons.refreshCw, C.purple,
-                          l?.devicesLastData ?? 'Last data',
-                          value: last == null ? '' : formatDayTime(last, l),
-                          sub: last == null
-                              ? (l?.devicesNothingBankedYet ?? 'Nothing banked yet')
-                              : '',
-                          chevron: false),
+                      // The sync time stands under the name; how far the
+                      // data reaches is a different question, and a sync that
+                      // broke off leaves the two days apart. A device that
+                      // stores no readings of its own has no such line.
+                      if (last != null || s.lastSync == null)
+                        SetRow(LucideIcons.refreshCw, C.purple,
+                            l?.devicesLastData ?? 'Last data',
+                            value: last == null ? '' : formatDayTime(last, l),
+                            sub: last == null
+                                ? (l?.devicesNothingBankedYet ??
+                                    'Nothing banked yet')
+                                : '',
+                            chevron: false),
                       // A wearable with a column in the metric x device
                       // table: what we measure from it, and its own values.
                       // Developer mode only, as the wearable flags are (R6).
@@ -2857,11 +2922,9 @@ class DeviceDetailView extends StatelessWidget {
                                     deviceId: s.deviceId!,
                                     adapterId: s.family!))),
                       ],
-                      // MANUAL, and only for a sensor that holds history.
-                      // A strap has no flash and nothing to fetch; a ring
-                      // does, and putting it on a schedule would have it
-                      // contending for the radio with the band's own link
-                      // for no reason a user asked for.
+                      // Only for a sensor that holds history: a strap has no
+                      // flash and nothing to fetch. Without a band a ring or
+                      // watch also syncs on its own (sync/wearable_sync.dart).
                       if (onSync != null) ...[
                         Divider(color: p.line, height: 1),
                         SetRow(LucideIcons.downloadCloud, C.blue,
