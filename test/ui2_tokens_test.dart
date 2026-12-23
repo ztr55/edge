@@ -201,6 +201,9 @@ const _notComponents = {
   // Live basemap: fetches tiles over the network, so a gallery case would
   // make the sweeps depend on a server (pumped by ui2_activity_test.dart).
   'LiveRouteMap',
+  // reads the store and hands it to a builder; draws nothing itself
+  // (what it feeds is pumped by test/wearable_truthful_screens_test.dart)
+  'ServedRows',
   // settings dialog, pumped by test/hr_alert_dialog_test.dart
   'HrAlertDialog',
   // Compare two days: a pushed screen that loads two stored days through the

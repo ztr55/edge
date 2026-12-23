@@ -303,6 +303,16 @@
   "devicesReportingSteps": "Передаёт шаги",
   "devicesNoStepsArriving": "Шаги не поступают",
   "devicesSyncing": "Синхронизация",
+  "devicesLastSyncAt": "Последняя синхронизация: {when}",
+  "@devicesLastSyncAt": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesNotSyncedYet": "Ещё не синхронизировано",
+  "capReasonNoValueLately": "Нет значений за последние 7 дней",
   "devicesConnected": "Подключено",
   "devicesNotConnected": "Не подключено",
   "devicesTierRank": "Уровень {rank}",
@@ -3159,7 +3169,7 @@
     }
   },
   "healthNothingMeasuredDay": "За этот день ничего не измерено",
-  "healthNoBandRecordings": "Записи браслета за этот день не поступили.",
+  "healthNoBandRecordings": "Записи за этот день не поступили.",
   "healthSyncTheBand": "Синхронизировать устройство",
   "healthDeepDivesTitle": "Подробный разбор",
   "healthHeartRateVariability": "Вариабельность сердечного ритма",
@@ -3624,12 +3634,12 @@
       }
     }
   },
-  "homeSyncedNever": "Данных браслета пока нет",
-  "homeSyncingTitle": "Синхронизация с браслетом",
+  "homeSyncedNever": "Данных пока нет",
+  "homeSyncingTitle": "Синхронизация с устройством",
   "homeSyncingBody": "Загрузка данных. Если накопилось много записей, это может занять несколько минут.",
   "homeAnalyzingTitle": "Расчёт показателей прошлой ночи",
   "homeAnalyzingBody": "Данные получены. Далее — сон, восстановление и нагрузка.",
-  "homeConnectingTitle": "Подключение к браслету",
+  "homeConnectingTitle": "Подключение к устройству",
   "homeConnectingBody": "Подождите — обычно это занимает несколько секунд.",
   "homeAskCoach": "Спросить тренера",
   "homeProfileSettings": "Профиль и настройки",
@@ -4113,7 +4123,7 @@
   "wellnessPluralSunday": "Воскресенья",
   "sleepDetailNavTitle": "Сон",
   "sleepDetailNoNightTitle": "Нет ночи для просмотра",
-  "sleepDetailNoNightBody": "Нет достаточно длинного отрезка записей браслета для расчёта.",
+  "sleepDetailNoNightBody": "Нет достаточно длинных записей для расчёта.",
   "sleepDetailNoNightFix": "Наденьте устройство на ночь и синхронизируйте утром",
   "sleepDetailStagesSection": "Стадии",
   "sleepDetailVersusUsualSection": "В сравнении с обычным уровнем",
@@ -5891,8 +5901,8 @@
   "bandStatusDisconnectedFix": "Приблизьте браслет к телефону и закройте другие подключённые к нему приложения",
   "devicesTierBeatToBeatLabel": "Интервалы между ударами",
   "devicesTierBeatToBeatDetail": "Электрическое определение R-пиков.",
-  "devicesTierWristOpticalLabel": "Оптический пульс на запястье",
-  "devicesTierWristOpticalDetail": "Непрерывная запись пульса, сна и температуры. ВСР измеряется по пульсу на запястье, а не нагрудным датчиком.",
+  "devicesTierWristOpticalLabel": "Оптический пульс на запястье или пальце",
+  "devicesTierWristOpticalDetail": "Непрерывная запись пульса, сна и температуры. ВСР измеряется по пульсу на запястье или пальце, а не нагрудным датчиком.",
   "devicesTierPhoneLabel": "Только шаги",
   "devicesTierPhoneDetail": "Датчик движения самого телефона. Только шаги.",
   "deviceActionNoneLabel": "Ничего не делать",
@@ -8401,7 +8411,7 @@
   "pairReplaceConfirmYes": "Подключить новый браслет",
   "pairCurrentBandFallback": "ваш браслет",
   "pairWearableLead": "Он может заполнять ваши дни данными о сне, восстановлении и пульсе.",
-  "pairWearableNote": "Заполняет дни без вашего WHOOP. Экспериментально, поэтому включите это в разделе «Устройства».",
+  "pairWearableNote": "Заполняет ваши дни своими данными. Экспериментально.",
   "pairStrapLead": "Он добавляет пульс во время тренировки. Сон, восстановление и дневную нагрузку он не записывает.",
   "pairStrapNote": "Включите «Использовать во время тренировок», чтобы записывать пульс во время тренировок.",
   "pairDeviceNamed": "Подключить {name}",
@@ -8447,7 +8457,7 @@
   "capReasonLiveSessions": "Во время сеансов в реальном времени",
   "slotEveryDay": "Каждый день",
   "slotWorkoutsOnly": "Только тренировки",
-  "pairWearableCardNote": "Заполняет дни без вашего WHOOP. Экспериментально, поэтому включите это ниже.",
+  "pairWearableCardNote": "Заполняет ваши дни своими данными. Экспериментально.",
   "pairWhatItSends": "Что передаёт",
   "capReasonUnconfirmed": "Если устройство это передаёт, не подтверждено",
   "capReasonPebble2Only": "Только Pebble 2. У 2 SE нет датчика пульса.",

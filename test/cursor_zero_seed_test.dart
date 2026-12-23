@@ -2,7 +2,7 @@
 // gate-dropped archives) must not seed the record frontier with '0' on an
 // install that has never stored a record. A stored 0 is not null, so every
 // `getCursorInt('rec_ts_hw') ?? fallback` reader took it as a real frontier
-// and Home read "Synced through Thu 1 Jan 1970" instead of "No band data yet".
+// and Home read "Synced through Thu 1 Jan 1970" instead of "No data yet".
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;

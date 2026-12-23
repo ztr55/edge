@@ -747,6 +747,10 @@ class LocalRepositoryImpl extends LocalRepository {
         'overnight_state': overnightState,
         'overnight_day': todayFresh?['overnight_day'],
         'overnight_computed_at': todayFresh?['overnight_computed_at'],
+        // `overnight_day` may be a settled day WITHOUT sleep; a screen must
+        // not call that one a scored night.
+        'overnight_slept':
+            _sub(sleepBundle, 'sleep.accounting.value')?['tst_sec'] != null,
         'recovery_state': recoveryState,
         'showing_prior_overnight':
             todayFresh?['showing_prior_overnight'] == true,

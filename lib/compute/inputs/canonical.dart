@@ -1539,6 +1539,24 @@ Future<Map<String, Map<String, Object?>>?> dayCells(String date) async {
   return cells;
 }
 
+/// The rows of [deviceId]'s column that had a value on any of the last [days]
+/// days, read off what the screens are served ([dayCells]). Its column says
+/// what such a device CAN fill; this says what this one did. Null when it is
+/// not the active wearable: its days are not worked out then.
+Future<Set<String>?> rowsServedLately(String deviceId, {int days = 7}) async {
+  if ((await activeWearable())?.$1 != deviceId) return null;
+  final now = DateTime.now();
+  final out = <String>{};
+  for (var i = 0; i < days; i++) {
+    final cells =
+        await dayCells(dayLabelOf(DateTime(now.year, now.month, now.day - i)));
+    for (final MapEntry(key: row, value: cell) in (cells ?? const {}).entries) {
+      if (cell['value'] != null) out.add(row);
+    }
+  }
+  return out;
+}
+
 /// Whether [date] is the band's, not the active wearable's: the band saw
 /// it, or the stored day is one no wearable column derived. [dayCells] is
 /// null on such a day, and never will be otherwise.

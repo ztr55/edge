@@ -822,7 +822,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
               : (_userWindowEmpty(d.night, l) ??
                   _autoNightUnrecorded(d.night, l) ??
                   l?.sleepDetailNoNightBody ??
-                  'No stretch of band recordings long enough to score.'),
+                  'No recordings long enough to score.'),
           fix: rejected ? '' : (l?.sleepDetailNoNightFix ??
               'Wear your device overnight and sync in the morning'),
           icon: rejected ? LucideIcons.undo2 : LucideIcons.moon,
