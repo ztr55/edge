@@ -2045,7 +2045,13 @@ import 'vendor_sleep.dart';
 // showed up twice, in the night's total and as "other sleep". Naps the user
 // typed or tapped are never dropped. Sleep stages, wake, TST, efficiency, sleep
 // debt and the naps list move; stored day output only.
-const int kAlgoVersion = 147;
+// 147 → 148: a ring's or watch's night is read off its heart rate only when that
+// record holds waking hours to measure the dip against (inputs/canonical.dart
+// hrLedWindow). Without them the window was the lowest third of the night: an
+// 8 h sleep read as 2 to 4 h, with resting HR, HRV and readiness taken inside
+// it. Such a night is now absent, and one stored before is withdrawn. Days a
+// WHOOP recorded do not move.
+const int kAlgoVersion = 148;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -7768,9 +7774,11 @@ class DerivationEngine {
     // prune leg below answers that against the override's own onset.
     final userSetWindow =
         day.sleepSource == 'manual' || day.sleepSource == 'confirmed';
+    final stored = await LocalDb.dayResult(day.date);
     if (!producedNothing &&
         (nightSubstrateRegressed(
               sleepRejected: day.sleepSource == 'rejected',
+              hrWindowWithdrawn: storedNightIsHrWindow(stored),
               userSetWindow: userSetWindow,
               sleepSubEmpty: sleepSub.isEmpty,
               nightScalarsNull: scMap == null ||
@@ -7791,7 +7799,7 @@ class DerivationEngine {
                               'onset_ts'] as num?)
                           ?.toInt(),
                 )))) {
-      final existingNight = await LocalDb.dayResult(day.date);
+      final existingNight = stored;
       final existingHadNight = existingNight != null &&
           (existingNight['rhr'] != null ||
               existingNight['rmssd'] != null ||
@@ -8697,13 +8705,32 @@ class DerivationEngine {
   /// usually the auto night being corrected — declining kept that night on
   /// screen and re-declined every later pass. Whether the prune cut the
   /// user's window is the prune check's job, on the override's own onset.
+  ///
+  /// [hrWindowWithdrawn] ([storedNightIsHrWindow]) is not one either: that
+  /// night was only ever a reading of the wearable's heart rate, so a pass
+  /// over the same rows that finds none takes it back. Whether the rows are
+  /// still all there is again the prune check's job.
   static bool nightSubstrateRegressed({
     bool sleepRejected = false,
     bool userSetWindow = false,
+    bool hrWindowWithdrawn = false,
     required bool sleepSubEmpty,
     required bool nightScalarsNull,
   }) =>
-      !sleepRejected && !userSetWindow && sleepSubEmpty && nightScalarsNull;
+      !sleepRejected &&
+      !userSetWindow &&
+      !hrWindowWithdrawn &&
+      sleepSubEmpty &&
+      nightScalarsNull;
+
+  /// Whether [row]'s night is a ring's or watch's heart-rate window alone
+  /// ([kHrWindowNightSource]), not one a device staged or a band recorded.
+  @visibleForTesting
+  static bool storedNightIsHrWindow(Map<String, dynamic>? row) {
+    final payload = _decodeBundle(row?['payload_json']);
+    return payload?['sleep_source'] == 'auto_fallback' &&
+        isWearableFamily(payload?['device_family'] as String?);
+  }
 
   /// Whether [row] is a REAL derived day result worth protecting — i.e. not a
   /// skip marker and not an all-absent shell.

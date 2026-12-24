@@ -3,6 +3,8 @@
 // segment at the device's cadence; the window must open at sleep onset and
 // close at the wake, whatever share of the record the night is.
 
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/inputs/canonical.dart';
 import 'package:openstrap_edge/compute/inputs/pebble_inputs.dart';
@@ -98,6 +100,48 @@ void main() {
       });
     });
   }
+
+  group('without waking hours the length of a night is not known', () {
+    // What an Oura Ring 5 stores: a reading every 5 min, asleep only. The
+    // search window reaches from noon to the next midnight, so it holds the
+    // night and the start of the next one.
+    test('two nights of HR and nothing between', () {
+      final r = _record(300, const [
+        (10 * 60, 0),
+        (8 * 60, 54),
+        (16 * 60, 0),
+        (2 * 60, 55),
+      ]);
+      expect(hrLedWindow(r.ts, r.hr, 300), isNull);
+    });
+
+    test('whatever shape the night has: never a part of it as the whole', () {
+      for (var seed = 0; seed < 200; seed++) {
+        final rng = math.Random(seed);
+        final dip = 6 + 6 * rng.nextDouble();
+        final ts = <int>[], hr = <int>[];
+        for (final (from, n) in const [(120, 96), (408, 24)]) {
+          for (var i = 0; i < n; i++) {
+            ts.add(_t0 + (from + i) * 300);
+            hr.add((60 -
+                    dip * math.sin(math.pi * i / 96) +
+                    4 * (rng.nextDouble() - .5))
+                .round());
+          }
+        }
+        expect(hrLedWindow(ts, hr, 300), isNull, reason: 'seed $seed');
+      }
+    });
+
+    test('the same night with the day around it is found whole', () {
+      _expectNight(300, const [
+        (10 * 60, 76),
+        (8 * 60, 54),
+        (16 * 60, 76),
+        (2 * 60, 55),
+      ], 1);
+    });
+  });
 
   test('a Pebble sampling HR every 10 minutes still has a night', () {
     // Minute records, HR in every tenth: 8 h awake, 8 h asleep, 8 h awake.

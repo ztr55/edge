@@ -822,7 +822,9 @@ Future<int?> wearableLastTs() async {
 /// is 5 samples at 1-min HR but ONE sample at 5-min HR (a Colmi or an
 /// Ultrahuman): there it smooths nothing, and a single spike or dropout can
 /// split the dip. Kept only when the wake lands in the day, as the band's auto
-/// night is. Null on a band's day, or with no sustained dip.
+/// night is. Null on a band's day, with no sustained dip, or for one shorter
+/// than a night may be ([kVendorNightMinSec]): no night is stored off that, so
+/// its length would name one the Sleep tab does not have.
 Future<Map<String, Object?>?> sparseHrNight(
   Substrate day,
   int dayStart,
@@ -839,6 +841,7 @@ Future<Map<String, Object?>?> sparseHrNight(
   if (w == null) return null;
   final (:onsetSec, :offsetSec, :thresholdBpm) = w;
   if (offsetSec < dayStart || offsetSec >= dayEnd) return null;
+  if (offsetSec - onsetSec < kVendorNightMinSec) return null;
   return {
     'onset_ts': onsetSec,
     'offset_ts': offsetSec,
@@ -866,8 +869,13 @@ Future<Map<String, Object?>?> sparseHrNight(
 /// coverage) fails both ways: a 10 h sleeper whose watch charged for part of
 /// the day has a sleeping median, and a partial day under 18 h fell to the
 /// 30th percentile, which sits inside a slow morning's HR and runs the
-/// window hours past wake. A record that is nearly all night (a ring worn
-/// only in bed) keeps the 30th percentile, since it has no waking level.
+/// window hours past wake.
+///
+/// Null without a waking level to measure the dip against: a record no longer
+/// than a night can be ([kVendorNightMaxSec]), as from a ring that gives HR
+/// only while its wearer sleeps, or under 4 h of it outside the rough window.
+/// The 30th percentile of such a record marks the lowest third of the night,
+/// not the night: an 8 h sleep read as 2 to 4 h.
 ///
 /// [maxGapSec] is the longest hole between samples that still counts as one
 /// run, for a device whose HR arrives less often than [c] says.
@@ -880,7 +888,7 @@ Future<Map<String, Object?>?> sparseHrNight(
   if (tsSec.isEmpty) return null;
   final asDouble = [for (final h in hr) h.toDouble()];
   final ts = [for (final t in tsSec) t ~/ c];
-  ana.HrLedWindow? run(List<double>? baseline) => ana.hrLedSleepWindow(
+  ana.HrLedWindow? run(List<double> baseline) => ana.hrLedSleepWindow(
     asDouble,
     ts,
     hrBaseline: baseline,
@@ -890,6 +898,12 @@ Future<Map<String, Object?>?> sparseHrNight(
     maxSampleGapSec: maxGapSec ~/ c,
   );
   final sorted = [for (final h in asDouble) if (h > 0) h]..sort();
+  // Each sample stands for the record's usual spacing, which is [c] on a
+  // one-sample-per-[c] device and longer on one that samples less often.
+  final gaps = [for (var i = 1; i < tsSec.length; i++) tsSec[i] - tsSec[i - 1]]
+    ..sort();
+  final step = gaps.isEmpty ? c : math.max(c, gaps[gaps.length ~/ 2]);
+  if (sorted.length * step <= kVendorNightMaxSec) return null;
   final rough = run(sorted.sublist(sorted.length ~/ 2));
   final awake = rough == null
       ? <double>[]
@@ -899,15 +913,9 @@ Future<Map<String, Object?>?> sparseHrNight(
                 (ts[i] < rough.onsetSec || ts[i] >= rough.offsetSec))
               asDouble[i],
         ];
+  if (awake.length * step < 4 * 3600) return null;
   awake.sort();
-  // Each sample stands for the record's usual spacing, which is [c] on a
-  // one-sample-per-[c] device and longer on one that samples less often.
-  final gaps = [for (var i = 1; i < tsSec.length; i++) tsSec[i] - tsSec[i - 1]]
-    ..sort();
-  final step = gaps.isEmpty ? c : math.max(c, gaps[gaps.length ~/ 2]);
-  final w = awake.length * step >= 4 * 3600
-      ? run(awake.sublist(0, awake.length ~/ 2))
-      : run(null);
+  final w = run(awake.sublist(0, awake.length ~/ 2));
   return w == null
       ? null
       : (
@@ -1511,6 +1519,17 @@ Future<Map<String, Map<String, Object?>>?> dayCells(String date) async {
       if (c['class'] == MetricClass.unavailable.name &&
           c['reason'] == Why.noNight.name) {
         c['reason'] = Why.noStagedNight.name;
+      }
+    }
+  }
+  // Without any night, its heart rate is missing for that reason; the device
+  // may well have measured some.
+  if (nightInBedMin(day) == null &&
+      cells['sleep_window']?['reason'] == Why.noNight.name) {
+    for (final c in cells.values) {
+      if (c['class'] == MetricClass.unavailable.name &&
+          c['reason'] == Why.noNightHr.name) {
+        c['reason'] = Why.noNight.name;
       }
     }
   }

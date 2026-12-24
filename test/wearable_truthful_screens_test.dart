@@ -165,6 +165,23 @@ void main() {
     expect(lastScoredNightOf(today(null)), '2026-12-20');
   });
 
+  test('today settling without sleep is not "nothing scored yet"', () {
+    Map<String, dynamic> st(Map<String, Object?> s) => {'status': s};
+    expect(
+        settledWithoutSleepOf(
+            st({'overnight_day': '2026-12-23', 'overnight_slept': false})),
+        isTrue);
+    expect(
+        settledWithoutSleepOf(
+            st({'overnight_day': '2026-12-23', 'overnight_slept': true})),
+        isFalse);
+    expect(
+        settledWithoutSleepOf(
+            st({'overnight_day': null, 'overnight_slept': false})),
+        isFalse,
+        reason: 'nothing ever settled');
+  });
+
   group('off the store', () {
     setUp(() async {
       sqfliteFfiInit();

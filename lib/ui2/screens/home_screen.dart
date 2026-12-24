@@ -475,6 +475,15 @@ String? lastScoredNightOf(Map<String, dynamic> today) {
       : heldOverNightOf(today);
 }
 
+/// Whether the newest settled day, today included, had no sleep in it. False
+/// when no day has settled at all: that is "nothing scored yet".
+bool settledWithoutSleepOf(Map<String, dynamic> today) {
+  final st = today['status'];
+  return st is Map &&
+      st['overnight_day'] != null &&
+      st['overnight_slept'] == false;
+}
+
 /// Why today has no overnight figures, or null when it has its own.
 ///
 /// Two absences that are not interchangeable, both read straight off
@@ -2378,8 +2387,6 @@ class HomeData {
 
     final strain = today['coach'];
 
-    final heldOver = heldOverNightOf(today);
-
     // A settled night first; otherwise today's own night, IF the pipeline says
     // it is still arriving (#638). A held-over night is refused by
     // [overnightMetric] either way, so nothing but today's night can fill this
@@ -2464,8 +2471,7 @@ class HomeData {
       name: profile['name']?.toString(),
       dayId: (today['status'] as Map?)?['today_day']?.toString(),
       heldOverNight: lastScoredNightOf(today),
-      settledWithoutSleep:
-          heldOver != null && lastScoredNightOf(today) == null,
+      settledWithoutSleep: settledWithoutSleepOf(today),
       illnessState: illness is Map ? illness['state']?.toString() : null,
       illnessDay: illness is Map ? illness['date']?.toString() : null,
       illnessZ: illness is Map ? (illness['z'] as num?)?.toDouble() : null,
