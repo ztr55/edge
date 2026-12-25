@@ -296,7 +296,9 @@ dependencies:
       # notification), the capability query, bundling switch and 0x1f
       # notification decoders, and the extended history download. Additions
       # only; WHOOP decode untouched.
-      ref: 27fc867fed6fb6bd125aa3a9f43c8b453f0f906d
+      # REPIN: ztr55/protocol oura/bedtime-period @ a7fab24, one commit on top:
+      # decodeBedtimePeriod (the Oura time in bed record). An addition.
+      ref: a7fab24a5f00ecefcd42ccc03c5692693ade3815
   openstrap_analytics:
     git:
       url: https://github.com/ztr55/analytics.git

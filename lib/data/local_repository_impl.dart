@@ -26,14 +26,19 @@ import '../compute/findings.dart' show servedReadiness;
 import '../compute/hr_max.dart';
 import '../compute/inputs/canonical.dart'
     show deviceFlagOn, withoutWearableEstimates;
-import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
+import '../compute/inputs/garmin_inputs.dart'
+    show inBedOnlyNight, kHrCadenceSec;
 import '../compute/manual_session.dart';
 import '../compute/onehz_pipeline.dart'
     show kUnknownAbsenceNote, needInputNote, skinTempAbsentNote;
 import '../compute/profile.dart';
 import '../compute/quiet_level.dart';
 import '../compute/vendor_sleep.dart'
-    show vendorHypnogram, vendorSleepMinutes, vendorStageMinutes;
+    show
+        vendorHypnogram,
+        vendorSleepMinutes,
+        vendorStageMinutes,
+        vendorStagesReported;
 import 'package:openstrap_protocol/openstrap_protocol.dart' as proto;
 import 'session_load.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
@@ -877,6 +882,16 @@ class LocalRepositoryImpl extends LocalRepository {
     final tst = (acct?['tst_sec'] as num?);
     final eff = (acct?['efficiency_pct'] as num?);
     if (tst == null) return const {};
+    // A bare time in bed is a night with no time asleep to show.
+    if (inBedOnlyNight(b['sleep_source'], b['device_family'])) {
+      return {
+        'in_bed_min': _scalarMetric(
+          (tst / 60).round(),
+          'ESTIMATE',
+          unit: 'min',
+        ),
+      };
+    }
     return {
       'duration_min': _scalarMetric(
         (tst / 60).round(),
@@ -1214,6 +1229,7 @@ class LocalRepositoryImpl extends LocalRepository {
         'total_asleep_min': _totalAsleepMin(b, napPeriods),
       };
     }
+    final inBedOnly = inBedOnlyNight(sleepSource, b['device_family']);
     final spt = (win?['spt_sec'] as num?);
     final waso = (acct?['waso_sec'] as num?);
     final effPct = (acct?['efficiency_pct'] as num?);
@@ -1255,7 +1271,8 @@ class LocalRepositoryImpl extends LocalRepository {
       'has_sleep': true,
       'sleep_source': sleepSource,
       ...stagingProvenanceOf(_sub(b, 'sleep')),
-      'duration_min': (tst / 60).round(),
+      if (inBedOnly) 'in_bed_only': true,
+      'duration_min': inBedOnly ? null : (tst / 60).round(),
       'in_bed_min': spt == null ? null : (spt / 60).round(),
       'awake_min': waso == null ? null : (waso / 60).round(),
       'efficiency': effPct == null ? null : effPct / 100.0, // screen wants 0..1
@@ -1309,7 +1326,7 @@ class LocalRepositoryImpl extends LocalRepository {
       // figure presented as this user's own. Absent keys leave the gauge in its
       // honest empty state.
       'need_min': ?needMin,
-      if (needMin != null)
+      if (needMin != null && !inBedOnly)
         'debt_min': ((needMin - (tst / 60)).clamp(0, needMin)).round(),
       'regularity':
           null, // needs ≥several nights (honest null → "Need N nights")
@@ -2487,6 +2504,8 @@ class LocalRepositoryImpl extends LocalRepository {
     for (final n in await LocalDb.vendorSleepNights(dayStart - 86400, dayEnd)) {
       // The day model: a night belongs to the day it ENDS on.
       if (n.offsetSec < dayStart || n.offsetSec >= dayEnd) continue;
+      // A time in bed is no staging to set beside ours.
+      if (vendorStagesReported(n.source).isEmpty) continue;
       // Rule R6: a device whose flag is off shows no night.
       if (n.deviceId != LocalDb.kPrimaryDeviceId &&
           !await deviceFlagOn(n.deviceId)) {

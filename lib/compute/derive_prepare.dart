@@ -259,7 +259,8 @@ class SleepSessionCandidate {
     );
   }
 
-  static SleepSessionCandidate absent(String dayId) => SleepSessionCandidate(
+  static SleepSessionCandidate absent(String dayId, {String source = 'none'}) =>
+      SleepSessionCandidate(
     dayId: dayId,
     confidence: 0,
     flags: const ['NO_SLEEP_DETECTED'],
@@ -267,7 +268,7 @@ class SleepSessionCandidate {
     hypnoStages: const [],
     sleepOnsetSec: 0,
     sleepOffsetSec: 0,
-    sleepSource: 'none',
+    sleepSource: source,
   );
 
   PreparedDerivationDay toPreparedDay({
@@ -517,6 +518,24 @@ SleepSessionCandidate prepareSleepSessionCandidate(
   // the night: above our detection, below the user's word. It never reaches
   // calendarDays, whose gates all measure it against data we do not have —
   // and with no rows at all there would be no day there to gate.
+  // The user's own window on a day only a wearable covers: their word, with no
+  // rows to stage it by. Nothing gates it.
+  for (final n in vendorNights) {
+    if (override == null || n.source != kUserWindowNightSource) continue;
+    final seg = vendorOnlySegmentation(n);
+    return SleepSessionCandidate(
+      dayId: targetDay,
+      confidence: seg.confidence,
+      flags: const [],
+      sleepJson: seg.toJson(),
+      hypnoStages: List<String>.from(seg.stages4),
+      sleepOnsetSec: n.onsetSec,
+      sleepOffsetSec: n.offsetSec + 1,
+      sleepSource: override.source,
+      deviceNight: true,
+      deviceId: n.deviceId,
+    );
+  }
   final claimed = <VendorNight>[];
   for (final n in vendorNights) {
     if (override == null &&
@@ -543,6 +562,7 @@ SleepSessionCandidate prepareSleepSessionCandidate(
             sleepSource: switch (n.source) {
               kOurRingNightSource => 'auto',
               kHrWindowNightSource => 'auto_fallback',
+              kDeviceBedtimeNightSource => kDeviceBedtimeNightSource,
               _ => 'vendor_staged',
             },
             deviceNight: true,
@@ -562,7 +582,12 @@ SleepSessionCandidate prepareSleepSessionCandidate(
       skipUnusedDays: skipUnusedDays,
       priorSleep: priorSleep,
       vendorNights: claimed);
-  if (payload.days.isEmpty) return SleepSessionCandidate.absent(targetDay);
+  if (payload.days.isEmpty) {
+    // "Not sleep" on a day the band has no rows for is still the user's word:
+    // as 'none' it read as a night gone missing, and the stored one was kept.
+    return SleepSessionCandidate.absent(targetDay,
+        source: override?.source == 'rejected' ? 'rejected' : 'none');
+  }
   final day = payload.days.first;
   return SleepSessionCandidate(
     dayId: day.date,

@@ -543,6 +543,17 @@ Metric provisionalSleepOf(Map<String, dynamic> today) {
   return Metric.parse(b['duration_min']);
 }
 
+/// Today's night as a time in bed alone, settled or still arriving, or empty:
+/// `getToday` sends one only for a night with no time asleep to show.
+Metric inBedMinOf(Map<String, dynamic> today) {
+  final settled = today['sleep'], arriving = today['sleep_provisional'];
+  final m = overnightMetric(
+      today, settled is Map ? settled['in_bed_min'] : null);
+  return m.value != null
+      ? m
+      : metricOf(arriving is Map ? arriving['in_bed_min'] : null);
+}
+
 /// A scalar lifted out of an object-valued envelope, wearing that envelope's
 /// honesty (tier, confidence, note) so `StatusCard.forMetric` still works on
 /// it.
@@ -1624,6 +1635,14 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l,
     case HomeRingKind.sleep:
       final label = l?.homeRingSleep ?? 'Sleep';
       final v = d.sleepMin.value;
+      final inBed = d.inBedMin.value;
+      if (v == null && inBed != null) {
+        // Measured, but against no need or average: those are time asleep.
+        return _RingState(k, label, LucideIcons.moon, C.blue,
+            value: hm(inBed),
+            sub: l?.sleepDetailTimeInBed ?? 'Time in bed',
+            reading: true);
+      }
       if (v == null) {
         return _gap(k, label, LucideIcons.moon, C.blue, d.sleepMin,
             l?.homeRingNoSleep ?? 'No sleep', l,
@@ -2089,6 +2108,10 @@ class HomeData {
   final Metric readiness;
   final Metric sleepMin, rhr, steps, calories, caloriesTotal;
 
+  /// The night's time in bed, set only when that is all there is to it: a
+  /// device reported it and no time asleep ([sleepMin] is then empty).
+  final Metric inBedMin;
+
   /// Overnight HRV (RMSSD, ms). Read for the no-scores rings; gated like
   /// [rhr], so a held-over night is withheld, not shown as today's.
   final Metric hrv;
@@ -2197,6 +2220,7 @@ class HomeData {
     this.dayId,
     this.readiness = Metric.empty,
     this.sleepMin = Metric.empty,
+    this.inBedMin = Metric.empty,
     this.rhr = Metric.empty,
     this.steps = Metric.empty,
     this.calories = Metric.empty,
@@ -2240,6 +2264,7 @@ class HomeData {
         dayId: dayId,
         readiness: readiness,
         sleepMin: sleepMin,
+        inBedMin: inBedMin,
         rhr: rhr,
         steps: steps,
         calories: calories,
@@ -2324,6 +2349,9 @@ class HomeData {
       calories: metricOf(strain['calories']),
       caloriesTotal: metricOf(strain['calories_total']),
       sleepMin: metricOf(sleep['duration_min']),
+      inBedMin: sleep['duration_min'] == null
+          ? metricOf(sleep['in_bed_min'])
+          : Metric.empty,
       // Left unset, the ring told a user who has a need that there was "No
       // target yet" on every day but today.
       sleepNeedMin: need,
@@ -2481,6 +2509,7 @@ class HomeData {
       readinessUpdate: (head['recovery_update'] as Map?)?.cast<String, dynamic>(),
       strain: metricOf(d('strain')),
       sleepMin: sleepMin,
+      inBedMin: sleepMin.value != null ? Metric.empty : inBedMinOf(today),
       sleepStages: stages,
       sleepProvisional: sleepProvisional,
       rhr: rhrFromProvisional ? provisionalRhr : settledRhr,
@@ -3034,6 +3063,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     // the first-run answer to a gap, and it is wrong.
     final bare = d.readiness.isEmpty &&
         d.sleepMin.isEmpty &&
+        d.inBedMin.isEmpty &&
         d.strain.isEmpty &&
         d.rhr.isEmpty &&
         d.steps.value == null &&
@@ -3470,7 +3500,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // screen can actually see is stated; the other defers to the note, or to
         // saying it does not know.
         () => StatusCard.forMetric(l?.homeNoRestingHr ?? 'No resting heart rate', d.rhr,
-            why: d.sleepMin.isEmpty
+            why: d.sleepMin.isEmpty && d.inBedMin.isEmpty
                 ? (l?.homeNoRestingHrWhy ??
                     'Resting heart rate is read from sleep, and no sleep was recorded.')
                 : ''),

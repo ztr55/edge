@@ -66,6 +66,7 @@ import 'inputs/canonical.dart';
 import 'inputs/device_night_samples.dart' show deviceNightRmssd;
 import 'inputs/garmin_inputs.dart'
     show
+        inBedOnlyNight,
         isWearableFamily,
         kHrCadenceSec,
         kMethodFamily,
@@ -2057,7 +2058,19 @@ import 'vendor_sleep.dart';
 // had no waking heart rate: the day's curve, the circadian rhythm and the HR-led
 // window now have one. Readings and beats share one 5-minute grid. Days of other
 // devices do not move.
-const int kAlgoVersion = 149;
+// 149 → 150: on a day the band never saw, the time in bed an Oura ring reports
+// (its 0x76 record, protocol a7fab24; vendor_sleep.dart
+// kDeviceBedtimeNightSource) is the night where the ring staged none, below the
+// user's own times and above our HR-led window. Resting HR, HRV, respiration,
+// stress, skin temperature and readiness are read inside it. It is no time
+// asleep: tst, stages, efficiency, awakenings, sleep debt and need stay absent.
+// A window the user set on a day only a wearable covers is kept the same way; it
+// used to leave the day with no night at all, on every ring and watch.
+// The ring's beats are also timed in the order it sent them, one sensor at a time
+// (ble/adapters/oura.dart _holdBeats): a quarter were stored out of order, which
+// raised RMSSD. That is at ingest, so it holds for beats synced from now on.
+// Days of other devices do not move.
+const int kAlgoVersion = 150;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -2389,7 +2402,9 @@ const String kAnalyticsPin = '17fc3d07ca92f9ea137b617b396a2822738c437f';
 // notifications, extended history download. NO kAlgoVersion bump: additions
 // only, read at ingest by the Oura adapter; no existing decoder changed and no
 // derivation reads anything new. WHOOP output unchanged.
-const String kProtocolPin = '27fc867fed6fb6bd125aa3a9f43c8b453f0f906d';
+// REPIN @ a7fab24: ztr55/protocol oura/bedtime-period (fork), one commit on top
+// of 27fc867: decodeBedtimePeriod. An addition; the bump is 149 → 150.
+const String kProtocolPin = 'a7fab24a5f00ecefcd42ccc03c5692693ade3815';
 
 // Fold idempotency, the minimum-nights warm-up, and legacy-payload handling
 // all live in SleepProfilePolicy (pure, unit-tested) — see
@@ -5318,10 +5333,27 @@ class DerivationEngine {
     // "Saw" is the calendar day, the test that hands the day to the wearable
     // ([_prepareTargetDay]): band rows from the previous afternoon, before
     // the ring went on, must not leave the ring's night unstaged.
-    final ownNight = override == null &&
-            (searchSub.lastTs ?? -1) < _localDayLabelToSec(dayId)
-        ? await wearableNight(range.$1, range.$2)
-        : null;
+    // The user's own window on such a day has no band rows to be staged from
+    // either: it stands as they set it.
+    final wearableDay =
+        (searchSub.lastTs ?? -1) < _localDayLabelToSec(dayId);
+    final ownNight = !wearableDay
+        ? null
+        : override == null
+            ? await wearableNight(range.$1, range.$2)
+            : override.source != 'rejected' &&
+                    override.offsetSec > override.onsetSec &&
+                    wearableId != null
+                ? VendorNight(
+                    deviceId: wearableId,
+                    source: kUserWindowNightSource,
+                    decodedAtSec: override.offsetSec,
+                    epochs: [
+                      VendorEpoch(
+                          override.onsetSec, override.offsetSec, 'light'),
+                    ],
+                  )
+                : null;
     if (ownNight != null) vendorNights = [...vendorNights, ownNight];
     String? stagingKey;
     if ((revisions != null && !debugDisableStagedSleepCache) || checkpointPlan != null) {
@@ -8396,7 +8428,8 @@ class DerivationEngine {
       // Per key: the method, method family and class (inputs/canonical.dart).
       // Its own table, so no band row this already wrote moves.
       seriesMethod: seriesMethodFor(daySub.deviceFamily,
-          vendorNight: day.sleepSource == 'vendor_staged',
+          vendorNight: day.sleepSource == 'vendor_staged' ||
+              day.sleepSource == kDeviceBedtimeNightSource,
           strapNight: strapNight,
           provisionalReadiness: ((bundle['clinical'] as Map?)?[
                   'readiness_composite'] as Map?)?['provisional'] ==
@@ -8885,6 +8918,14 @@ class DerivationEngine {
     SleepSessionCandidate prev,
     SleepSessionCandidate next,
   ) {
+    // A device's time in bed is read off its own record, not off rows a prune
+    // could have shortened: the newest reading of it stands, over an earlier
+    // one and over our heart-rate window.
+    if (next.sleepSource == kDeviceBedtimeNightSource &&
+        (prev.sleepSource == kDeviceBedtimeNightSource ||
+            prev.sleepSource == 'auto_fallback')) {
+      return false;
+    }
     final vendorWins = next.sleepSource == 'vendor_staged' &&
         prev.sleepSource != 'vendor_staged' &&
         vendorEdgesAgree(next.sleepOnsetSec, next.sleepOffsetSec,
@@ -9699,7 +9740,11 @@ class DerivationEngine {
       // Only the shift is written: a night recorded in this zone (the shift
       // is 0) carries no new key and reads exactly as before.
       if (clockShift != 0) 'clock_shift_sec': clockShift,
-      'tst_min': tstSec == null ? null : (tstSec / 60).round(),
+      // Time in bed is no time asleep: it would feed sleep need and debt.
+      'tst_min': tstSec == null ||
+              inBedOnlyNight(payload['sleep_source'], payload['device_family'])
+          ? null
+          : (tstSec / 60).round(),
       // Fraction of the night we actually watched — wall-clock in-bed minus the
       // seconds nobody observed, over in-bed. TS-11 drops a morning whose night
       // is under half observed: a resting HR from two hours of contact is not a

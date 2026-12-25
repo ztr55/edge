@@ -57,7 +57,8 @@ import '../compute/accepted_naps.dart';
 import '../compute/nap_edits.dart' show NapEditKind;
 import '../compute/inputs/garmin_inputs.dart' show kHrCadenceSec;
 import '../compute/manual_session.dart' show sampleSpansSec;
-import '../compute/vendor_sleep.dart' show VendorEpoch, VendorNight;
+import '../compute/vendor_sleep.dart'
+    show VendorEpoch, VendorNight, kDeviceBedtimeNightSource;
 import 'journal_fields.dart';
 import 'live_coverage_policy.dart';
 import '../compute/step_calibration_fit.dart';
@@ -3299,6 +3300,10 @@ class LocalDb {
   /// [wholeNights] (a band that only ever sends whole nights) the overlapped
   /// stored night goes entire, its epochs outside the new ones included.
   ///
+  /// A time in bed ([kDeviceBedtimeNightSource]) never replaces epochs the
+  /// device staged: one that overlaps any is dropped. Each is a night of its
+  /// own, never chained to its neighbour.
+  ///
   /// With [resetGeneration] (a sensor session's writes) this runs on the
   /// commit gate and is refused there once a "delete everything" has started
   /// since, exactly as [commitSyncBatch] is: [wipeAll] is on the same gate, so
@@ -3348,7 +3353,24 @@ class LocalDb {
         spans.add((e.startSec, e.endSec));
       }
     }
+    final bedtime = source == kDeviceBedtimeNightSource;
     await db.transaction((txn) async {
+      if (bedtime) {
+        final staged = <VendorEpoch>{
+          for (final e in sorted)
+            if ((await txn.rawQuery(
+                  'SELECT 1 FROM vendor_sleep_epoch WHERE device_id = ? '
+                  'AND source != ? AND +start_ts < ? AND end_ts > ? LIMIT 1',
+                  [deviceId, source, e.endSec, e.startSec],
+                ))
+                .isNotEmpty)
+              e,
+        };
+        sorted.removeWhere(staged.contains);
+        spans
+          ..clear()
+          ..addAll([for (final e in sorted) (e.startSec, e.endSec)]);
+      }
       // `+start_ts` keeps these on idx_vendor_sleep_epoch_end (bounded by
       // the span) instead of the PK, whose start_ts range is open below.
       final deletes = txn.batch();
@@ -3372,15 +3394,21 @@ class LocalDb {
       var prevEnd = 0;
       var inserts = txn.batch();
       for (final e in sorted) {
-        if (onset == null || e.startSec - prevEnd > _kVendorNightChainSec) {
+        if (bedtime) {
+          onset = e.startSec;
+        } else if (onset == null ||
+            e.startSec - prevEnd > _kVendorNightChainSec) {
           // The chain lookup must see the epochs queued so far.
           await inserts.commit(noResult: true);
           inserts = txn.batch();
           final prior = await txn.rawQuery(
             'SELECT night_onset_ts FROM vendor_sleep_epoch '
             'WHERE device_id = ? AND end_ts >= ? AND +start_ts < ? '
-            'ORDER BY end_ts DESC LIMIT 1',
-            [deviceId, e.startSec - _kVendorNightChainSec, e.startSec],
+            'AND source != ? ORDER BY end_ts DESC LIMIT 1',
+            [
+              deviceId, e.startSec - _kVendorNightChainSec, e.startSec, //
+              kDeviceBedtimeNightSource,
+            ],
           );
           onset = prior.isEmpty
               ? e.startSec

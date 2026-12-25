@@ -20,6 +20,7 @@ import 'package:openstrap_analytics/onehz.dart' as ana;
 import '../../data/day_label.dart';
 import '../../data/db.dart';
 import '../substrate.dart';
+import '../vendor_sleep.dart' show kDeviceBedtimeNightSource;
 import 'canonical.dart';
 import 'colmi_inputs.dart';
 import 'miband_inputs.dart';
@@ -87,6 +88,15 @@ final Set<String> kWearableFamilies = {...kHrCadenceSec.keys};
 
 /// Whether [family] is one of [kWearableFamilies].
 bool isWearableFamily(String? family) => kWearableFamilies.contains(family);
+
+/// Whether a day's night is a time in bed with no time asleep behind it: the
+/// one a device reported, or the user's own window on a wearable's day, which
+/// nothing there can stage. Takes the day's `sleep_source` and `device_family`.
+bool inBedOnlyNight(Object? sleepSource, Object? family) =>
+    sleepSource == kDeviceBedtimeNightSource ||
+    ((sleepSource == 'manual' || sleepSource == 'confirmed') &&
+        family is String &&
+        isWearableFamily(family));
 
 /// [kMethodFamily] for [family], or null (unstamped or not validated).
 String? methodFamily(String? family) =>

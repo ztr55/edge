@@ -393,6 +393,23 @@ void main() {
       expect(t.widget<Icon>(iconIn('strain')).icon, LucideIcons.zap);
     });
 
+    testWidgets('a night with a time in bed alone says so, against nothing',
+        (t) async {
+      await _rings(
+          t,
+          HomeData(
+              dayId: '2026-10-04',
+              readiness: _m(80),
+              inBedMin: _m(498),
+              sleepNeedMin: _m(480),
+              strain: _m(5)));
+      expect(find.text('8h 18m'), findsOneWidget);
+      expect(find.text('Time in bed'), findsOneWidget);
+      expect(find.textContaining('% of'), findsNothing);
+      expect(_why('sleep'), findsNothing);
+      expect(find.text('No sleep'), findsNothing);
+    });
+
     testWidgets('WHY: a panel opens its own ring', (t) async {
       final opened = <HomeRingKind>[];
       await _rings(t, _recAndSleep, onOpen: opened.add);

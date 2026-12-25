@@ -47,7 +47,8 @@ import 'package:pointycastle/export.dart' show AESEngine, ECBBlockCipher, KeyPar
 
 import '../../data/observation.dart'
     show Observation, ObservationSource;
-import '../../compute/vendor_sleep.dart' show VendorEpoch;
+import '../../compute/vendor_sleep.dart'
+    show VendorEpoch, kDeviceBedtimeNightSource;
 import '_registry.dart';
 import 'adapter.dart';
 import 'signals.dart';
@@ -265,6 +266,10 @@ class OuraAdapter extends BandAdapter {
   /// ten records, over whole nights.
   static const int _kBeatChainMs = 10000;
   final List<(int ds, String key, num value, String unit)> _heldValues = [];
+
+  /// Stretches in bed `(event ds, start ds, end ds)` waiting for an origin.
+  /// Same lifecycle as [_held].
+  final List<(int ds, int startDs, int endDs)> _heldBedtimes = [];
 
   /// Hypnogram pages waiting for an origin, keyed by (sleep period, page
   /// index). Same lifecycle as [_held]. `0x4e` and `0x5a` are pages of ONE
@@ -613,6 +618,7 @@ class OuraAdapter extends BandAdapter {
             for (final h in _heldHr) h.$1,
             for (final h in _heldBeats) h.$1,
             for (final h in _heldValues) h.$1,
+            for (final h in _heldBedtimes) h.$1,
             for (final h in _heldStages.values) h.$1,
           ]) {
             if (ds < persist) persist = ds;
@@ -884,6 +890,7 @@ class OuraAdapter extends BandAdapter {
     // stamp would otherwise REPLACE each other's minutes.
     final stageEpochs = <(int ms, OuraSleepPhase), int>{};
     final hypnogram = <VendorEpoch>[];
+    final bedtimes = <VendorEpoch>[];
     final values = <Observation>[];
     // The batch's SpO2, one mean stamped at its first reading: per event
     // would be a row a few seconds of a night, thousands a night.
@@ -922,7 +929,7 @@ class OuraAdapter extends BandAdapter {
         // dropped, not stamped with it. An anchor of unknown boot (saved before
         // boots were tracked) stamps what was held, as it always did.
         if (_anchorFromRun || _anchorBoot == null) {
-          _stampHeld(samples, stageEpochs, hypnogram, values);
+          _stampHeld(samples, stageEpochs, hypnogram, bedtimes, values);
         }
         // It cannot reach past this start either way.
         if (!_anchorFromRun) _anchor = null;
@@ -932,6 +939,7 @@ class OuraAdapter extends BandAdapter {
         _heldBeats.clear();
         _beatEndMs.clear();
         _heldValues.clear();
+        _heldBedtimes.clear();
         _heldStages.clear();
         _anchorFromRun = false;
         _anchorBoot = null;
@@ -1026,6 +1034,11 @@ class OuraAdapter extends BandAdapter {
             for (final (ibi, q) in decodeGreenIbiQuality(e) ?? const <(int, int)>[])
               q == kOuraIbiQualityGood ? ibi : 0,
           ]);
+        case kOuraEvtBedtimePeriod:
+          // Time in bed, not sleep. Rests of minutes are banked too; what may
+          // be a night is the reader's question (`vendorNightRejection`).
+          final bed = decodeBedtimePeriod(e);
+          if (bed != null) _heldBedtimes.add((e.tsDs, bed.$1, bed.$2));
         case kOuraEvtSleepPhaseDetails:
         case kOuraEvtSleepPhaseData:
           // The ring's own staging, one page of the night's buffer. Pages 0..35
@@ -1038,12 +1051,15 @@ class OuraAdapter extends BandAdapter {
       }
     }
     flushSpo2();
-    _stampHeld(samples, stageEpochs, hypnogram, values);
+    _stampHeld(samples, stageEpochs, hypnogram, bedtimes, values);
     if (skipReason != null && !_syncedThisSession) {
       link.log('oura: the ring skipped the clock set (reason $skipReason).');
       yield BandNote('oura_time_sync_skipped', skipReason);
     }
     if (hypnogram.isNotEmpty) yield VendorHypnogram('oura', hypnogram);
+    if (bedtimes.isNotEmpty) {
+      yield VendorHypnogram(kDeviceBedtimeNightSource, bedtimes);
+    }
     final stageRows = [
       for (final MapEntry(:key, :value) in stageEpochs.entries)
         Observation(
@@ -1107,6 +1123,7 @@ class OuraAdapter extends BandAdapter {
     List<NeutralSample> samples,
     Map<(int ms, OuraSleepPhase), int> stageEpochs,
     List<VendorEpoch> hypnogram,
+    List<VendorEpoch> bedtimes,
     List<Observation> values,
   ) {
     _held.removeWhere((h) {
@@ -1157,6 +1174,11 @@ class OuraAdapter extends BandAdapter {
       ));
     }
     _heldValues.clear();
+    for (final (_, start, end) in _heldBedtimes) {
+      // 'light' only means the window: the source reports no stages.
+      bedtimes.add(VendorEpoch(msOf(start) ~/ 1000, msOf(end) ~/ 1000, 'light'));
+    }
+    _heldBedtimes.clear();
     // A page's stage minutes are stamped at the page's own decisecond, the
     // one stamp no batch boundary, interrupted sync or re-read can move: a
     // re-read page REPLACEs its own row. Stamped at a period's last page

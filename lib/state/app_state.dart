@@ -62,7 +62,8 @@ import '../ble/ultrahuman_link.dart' show UltrahumanLink;
 import '../cloud/companion_client.dart';
 import '../compute/derivation_engine.dart';
 import '../compute/derive_scheduler.dart';
-import '../compute/inputs/garmin_inputs.dart' show isWearableFamily;
+import '../compute/inputs/garmin_inputs.dart'
+    show inBedOnlyNight, isWearableFamily;
 import '../compute/inputs/canonical.dart'
     show
         activeWearable,
@@ -3305,7 +3306,10 @@ class AppState extends ChangeNotifier {
           final acct = ((payload['sleep'] as Map?)?['accounting'] as Map?);
           final tstSec = ((acct?['value'] as Map?)?['tst_sec'] as num?)
               ?.toDouble();
-          if (tstSec != null && tstSec > 0) {
+          if (tstSec != null &&
+              tstSec > 0 &&
+              !inBedOnlyNight(
+                  payload['sleep_source'], payload['device_family'])) {
             final m = (tstSec / 60).round();
             slept = ', slept ${m ~/ 60}h ${m % 60}m';
           }
