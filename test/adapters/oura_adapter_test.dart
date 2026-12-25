@@ -1631,6 +1631,57 @@ void main() {
     expect(rows['spo2_avg']!.attribution, 'Oura');
   });
 
+  test('beats keep the order the ring sent them, one sensor at a time',
+      () async {
+    List<int> ibiBody(int ms) => [
+          for (var k = 0; k < 6; k++) ms >> 3,
+          for (var k = 0; k < 6; k++) ms & 1,
+          ((ms >> 1) & 3) * 0x55,
+          ((ms >> 1) & 3) * 0x50,
+        ];
+    // A clean beat of 1000 ms on the other sensor.
+    List<int> green(int n) => [for (var k = 0; k < n; k++) ...[125, 0x08]];
+    final (events, _) = await _drive(
+      OuraAdapter(
+        key: _kKey,
+        anchor: (1000, 1782043215),
+        confirmTimeout: _kFast,
+        replyTimeout: _kFast,
+      ),
+      (i, v) {
+        if (v.first == 0x2f && v[2] == 0x2b) return [_nonceReply];
+        if (v.first == 0x2f && v[2] == 0x2d) return [_authOk];
+        if (v.first == 0x10) {
+          return [
+            // 6.6 s of beats each, written at 0, 6.8 and 6.9 s: timed back from
+            // the stamps, the third would lie on top of the second.
+            _event(kOuraEvtIbiAmplitude, 2000, ibiBody(1100)),
+            _event(kOuraEvtIbiAmplitude, 2068, ibiBody(1100)),
+            _event(kOuraEvtIbiAmplitude, 2069, ibiBody(1100)),
+            _event(kOuraEvtGreenIbiQuality, 2070, green(5)),
+            // After a pause the stamp counts again.
+            _event(kOuraEvtIbiAmplitude, 9000, ibiBody(1100)),
+            _event(kOuraEvtGreenIbiQuality, 20000, green(5)),
+            _summary(6, 0),
+          ];
+        }
+        return const [];
+      },
+    );
+    final beats = [
+      for (final s in events.whereType<SampleBatch>().single.samples)
+        for (var k = 0; k < s.rrMs.length; k++) (s.beatTsMs![k], s.rrMs[k]),
+    ];
+    int at(int ds) => 1782043215000 + (ds - 1000) * 100;
+    expect(beats.take(18), [
+      for (var k = 0; k < 18; k++) (at(2000) - 5500 + k * 1100, 1100),
+    ]);
+    expect(beats.skip(18).take(6).last, (at(9000), 1100));
+    expect([for (final b in beats.skip(24)) b.$2], List.filled(5, 1000),
+        reason: 'the other sensor counts only where the first was silent');
+    expect(beats.last.$1, at(20000));
+  });
+
 
   // ── capabilities, bundling, unsolicited notifications ────────────────────
 

@@ -245,11 +245,25 @@ class OuraAdapter extends BandAdapter {
   /// never records a time_sync re-drains from there each session.
   final List<(int ds, double tempC)> _held = [];
 
-  /// Heart rates `(ds, bpm)`, beat runs `(ds the last beat ended, intervals
-  /// ms)` and the ring's own values `(ds, vendor key, value, unit)` waiting
+  /// Heart rates `(ds, bpm)`, beat runs `(ds, ring ms the last beat ended,
+  /// intervals ms)` and the ring's own values `(ds, vendor key, value, unit)` waiting
   /// for an origin. Same lifecycle as [_held].
   final List<(int ds, int bpm)> _heldHr = [];
-  final List<(int ds, List<int> ibis)> _heldBeats = [];
+  final List<(int ds, int endMs, List<int> ibis)> _heldBeats = [];
+
+  /// Where the last beat of each beat record's stream ended, in ring ms, by
+  /// tag. See [_holdBeats].
+  final Map<int, int> _beatEndMs = {};
+
+  /// The 12 s slots of the ring's clock in which it wrote
+  /// [kOuraEvtIbiAmplitude] records: this batch's, and the last one before it.
+  final Set<int> _ibiSlots = {};
+  static const int _kIbiSlotDs = 120;
+
+  /// How far a beat stream's own clock may run from the write stamps before it
+  /// is started again from one. On a Ring 5 it stayed within 6.5 s for nine in
+  /// ten records, over whole nights.
+  static const int _kBeatChainMs = 10000;
   final List<(int ds, String key, num value, String unit)> _heldValues = [];
 
   /// Hypnogram pages waiting for an origin, keyed by (sleep period, page
@@ -884,6 +898,14 @@ class OuraAdapter extends BandAdapter {
       spo2Ds = null;
     }
     int? skipReason;
+    final lastSlot = _ibiSlots.isEmpty ? null : _ibiSlots.last;
+    _ibiSlots
+      ..clear()
+      ..addAll([
+        ?lastSlot,
+        for (final e in got.events)
+          if (e.tag == kOuraEvtIbiAmplitude) e.tsDs ~/ _kIbiSlotDs,
+      ]);
     for (final e in got.events) {
       if (e.tsDs == skipDs) continue;
       // A RING START THAT RESTARTED THE COUNTER ENDS AN EPOCH. Everything held
@@ -908,6 +930,7 @@ class OuraAdapter extends BandAdapter {
         _held.clear();
         _heldHr.clear();
         _heldBeats.clear();
+        _beatEndMs.clear();
         _heldValues.clear();
         _heldStages.clear();
         _anchorFromRun = false;
@@ -992,9 +1015,14 @@ class OuraAdapter extends BandAdapter {
           }
           if (spo2.isNotEmpty) spo2Ds ??= e.tsDs;
         case kOuraEvtIbiAmplitude:
-          _holdBeats(e.tsDs, decodeIbiAmplitude(e) ?? const []);
+          _holdBeats(e.tag, e.tsDs, decodeIbiAmplitude(e) ?? const []);
         case kOuraEvtGreenIbiQuality:
-          _holdBeats(e.tsDs, [
+          // Both sensors can run at once, on the same pulse. Interleaved, the
+          // two would make every successive difference one between sensors, so
+          // these beats count only where the other record has none.
+          final slot = e.tsDs ~/ _kIbiSlotDs;
+          if ([slot - 1, slot, slot + 1].any(_ibiSlots.contains)) break;
+          _holdBeats(e.tag, e.tsDs, [
             for (final (ibi, q) in decodeGreenIbiQuality(e) ?? const <(int, int)>[])
               q == kOuraIbiQualityGood ? ibi : 0,
           ]);
@@ -1037,15 +1065,37 @@ class OuraAdapter extends BandAdapter {
     yield SampleBatch(samples, raw: got.raw);
   }
 
-  /// The trailing run of plausible intervals in [ibis], held to be timed
-  /// back from [ds]: a beat before an implausible one (or an unclean one,
+  /// The trailing run of plausible intervals in [ibis], held with the time its
+  /// last beat ended: a beat before an implausible one (or an unclean one,
   /// passed as 0) cannot be placed.
-  void _holdBeats(int ds, List<int> ibis) {
+  ///
+  /// THE STAMP IS WHEN THE RECORD WAS WRITTEN, NOT WHEN ITS LAST BEAT ENDED. A
+  /// Ring 5 writes six beats on a fixed tick of about 6.8 s, sometimes two
+  /// records at once, whatever the six add up to. Timed back from the stamps,
+  /// neighbouring records overlapped and a quarter of the beats were stored out
+  /// of order, which put RMSSD at 1.6 times the ring's own; in the order the
+  /// ring sent them it is 1.2 times. So a record carries on from the end of the
+  /// one before it, and starts from its stamp only where that would leave the
+  /// stamp by [_kBeatChainMs]: after a pause, or after beats it did not send.
+  ///
+  /// ponytail: the chain is not kept between sessions, so one that starts in the
+  /// middle of a stream can overlap the last by a few seconds.
+  void _holdBeats(int tag, int ds, List<int> ibis) {
     var i = ibis.length;
     while (i > 0 && _plausibleIbi(ibis[i - 1])) {
       i--;
     }
-    if (i < ibis.length) _heldBeats.add((ds, ibis.sublist(i)));
+    if (i == ibis.length) return;
+    final run = ibis.sublist(i);
+    final stamp = ds * 100;
+    final before = _beatEndMs[tag];
+    var end = stamp;
+    if (before != null && i == 0) {
+      final next = before + run.fold<int>(0, (a, b) => a + b);
+      if ((next - stamp).abs() <= _kBeatChainMs) end = next;
+    }
+    _beatEndMs[tag] = end;
+    _heldBeats.add((ds, end, run));
   }
 
   /// Stamp everything the current origin can reach: held readings and held
@@ -1079,11 +1129,10 @@ class OuraAdapter extends BandAdapter {
     final a = _anchor;
     if (a == null) return;
     int msOf(int ds) => a.$2 * 1000 + (ds - a.$1) * 100;
-    // A beat run is written as its last beat ends; each beat ends one
-    // interval after the one before, so the run is timed back from there on
-    // the ring's own clock.
-    for (final (ds, ibis) in _heldBeats) {
-      var end = msOf(ds);
+    // Each beat ends one interval after the one before, so a run is timed back
+    // from its last beat's end ([_holdBeats]) on the ring's own clock.
+    for (final (ds, endMs, ibis) in _heldBeats) {
+      var end = a.$2 * 1000 + endMs - a.$1 * 100;
       final ends = <int>[];
       for (final i in ibis.reversed) {
         ends.add(end);
