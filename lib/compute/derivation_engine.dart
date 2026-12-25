@@ -2051,7 +2051,13 @@ import 'vendor_sleep.dart';
 // 8 h sleep read as 2 to 4 h, with resting HR, HRV and readiness taken inside
 // it. Such a night is now absent, and one stored before is withdrawn. Days a
 // WHOOP recorded do not move.
-const int kAlgoVersion = 148;
+// 148 → 149: an Oura ring's heart rate is read off its beats for every 5 minutes
+// it sent no reading of its own (inputs/oura_inputs.dart ouraHr; analytics
+// 17fc3d0, hrFromBeats). A Ring 5 sends its own only for the night, so its days
+// had no waking heart rate: the day's curve, the circadian rhythm and the HR-led
+// window now have one. Readings and beats share one 5-minute grid. Days of other
+// devices do not move.
+const int kAlgoVersion = 149;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -2312,7 +2318,7 @@ bool stripLegacyGen4Temp(Map<String, dynamic> payload, num? algoVersion) {
 // REPIN @ b92686a: analytics main, #113 merge (hmm stager and lutealFlags moved
 // in from edge, code unchanged), no kAlgoVersion bump: WHOOP output is the
 // same.
-const String kAnalyticsPin = 'e3836c21cf677ec6610123b387a362be41088505';
+const String kAnalyticsPin = '17fc3d07ca92f9ea137b617b396a2822738c437f';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both

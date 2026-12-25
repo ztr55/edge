@@ -299,7 +299,7 @@ dependencies:
       ref: 27fc867fed6fb6bd125aa3a9f43c8b453f0f906d
   openstrap_analytics:
     git:
-      url: https://github.com/OpenStrap/analytics.git
+      url: https://github.com/ztr55/analytics.git
       # analytics main @ #34 merge. Two hops in one: #32 (the HR-onset bypass
       # for low-limb-swing cardio) had already merged and this pin was still
       # sitting on its PR-branch head, and #34 lands the sleep-stager rewrite.
@@ -568,7 +568,12 @@ dependencies:
       # (#122), the low-hr rmssd second look (#114), and the vo2max standing
       # figure, fitness age and running-pace-only estimate (#124-#126), which
       # were pinned alone at 7541a54 until the sleep changes shipped with them.
-      ref: e3836c21cf677ec6610123b387a362be41088505
+      #
+      # FORK: ztr55/analytics oura/hr-from-beats @ 17fc3d0, one commit on top of
+      # e3836c2. Adds hrFromBeats (heart rate per window from beat intervals);
+      # no existing output changes. Back to OpenStrap/analytics once it is merged
+      # there.
+      ref: 17fc3d07ca92f9ea137b617b396a2822738c437f
 
   # BLE — flutter_blue_plus is the maintained cross-platform GATT client.
   flutter_blue_plus: ^1.36.8

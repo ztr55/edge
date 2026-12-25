@@ -833,8 +833,11 @@ Future<Map<String, Object?>?> sparseHrNight(
   final family = day.deviceFamily;
   final c = ana.calibrationFor(kHrCadenceSec, family);
   if (c == null || day.deviceIds.length != 1) return null;
-  final sub = await sparseHrSubstrate(family!, day.deviceIds.single,
-      dayStart - kNocturnalSearchLookbackSec, dayEnd - 1);
+  final id = day.deviceIds.single;
+  final from = dayStart - kNocturnalSearchLookbackSec;
+  final sub = family == kOuraFamily
+      ? await ouraHr(id, from, dayEnd - 1)
+      : await sparseHrSubstrate(family!, id, from, dayEnd - 1);
   if (sub.isEmpty) return null;
   final w = hrLedWindow(sub.tsSec, sub.hr, c,
       maxGapSec: family == kPebbleFamily ? kPebbleHrMaxGapSec : 5 * 60);

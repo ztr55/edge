@@ -6,9 +6,9 @@ import 'package:openstrap_edge/compute/derivation_engine.dart';
 void main() {
   // WHY: finalized days need a new version when the analytics pin changes outputs.
   test('ED-2b adoption and workout rest repin name their output changes', () {
-    expect(kAlgoVersion, 148);
+    expect(kAlgoVersion, 149);
     // #116 steadyRestingHr moves strain, so 142.
-    expect(kAnalyticsPin, 'e3836c21cf677ec6610123b387a362be41088505');
+    expect(kAnalyticsPin, '17fc3d07ca92f9ea137b617b396a2822738c437f');
     final src = File('lib/compute/derivation_engine.dart').readAsStringSync();
     final at = src.indexOf('// 121 → 122');
     expect(at, isNonNegative);
@@ -46,9 +46,14 @@ void main() {
       expect(deriveEntry, contains(change));
     }
     final wakingHr = src.substring(
-        src.indexOf('// 147 → 148'), src.indexOf('const int kAlgoVersion'));
+        src.indexOf('// 147 → 148'), src.indexOf('// 148 → 149'));
     for (final change in ['hrLedWindow', 'waking hours', 'withdrawn']) {
       expect(wakingHr, contains(change));
+    }
+    final beatHr = src.substring(
+        src.indexOf('// 148 → 149'), src.indexOf('const int kAlgoVersion'));
+    for (final change in ['ouraHr', 'hrFromBeats', '17fc3d0']) {
+      expect(beatHr, contains(change));
     }
   });
 }

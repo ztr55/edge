@@ -3,9 +3,11 @@
 //
 // What the ring gives us, and where it lands:
 //   * its heart rate (`decoded_onehz.hr`, family 'oura': the night's 5-minute
-//     pairs and the daytime bursts, one reading about every 5 minutes) -> the
-//     substrate's HR, so resting HR, the dip, the HR-led window, readiness and
-//     the circadian rhythm are ours at `hr_5min`, as on the other rings.
+//     pairs and the daytime bursts) and, for the 5 minutes it sent none, the
+//     rate of the beats it banked in them ([ouraHr]) -> the substrate's HR, so
+//     resting HR, the dip, the HR-led window, readiness and the circadian
+//     rhythm are ours at `hr_5min`, as on the other rings. A Ring 5 sends its
+//     own heart rate only for the night; the day comes as beats.
 //   * its beat intervals (`decoded_rr`) -> the substrate's beats, so the
 //     night's HRV, respiration and stress are ours off the ring's own beats
 //     ([kRrRingMethod]).
@@ -22,6 +24,8 @@
 // Its steps, motion and raw PPG are banked verbatim in `raw_archive` and not
 // decoded, so the rows resting on them are unavailable with [Why.notDecoded].
 // None of it has met a real ring (rule R6): the flag stays off by default.
+
+import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import '../../data/day_label.dart';
 import '../../data/db.dart';
@@ -58,13 +62,67 @@ Future<List<Map<String, Object?>>> _ouraTempRows(
   );
 }
 
-/// The ring's day over `[from, to]` as a substrate: its HR readings
-/// ([sparseHrSubstrate]) with the skin temperature of the reading nearest
+/// The ring's heart rate over `[from, to]`, at most one value per
+/// [kHrCadenceSec] on that grid: the ring's own reading where it sent one,
+/// else the rate of its beats ([ana.hrFromBeats]). The ONE heart rate every
+/// figure of ours is read off. Empty when there is neither.
+///
+/// Both cover the 5 minutes before their stamp and agree to about 0.5 bpm on
+/// a Ring 5 (752 windows of one wearer), so the two can sit in one series.
+/// A reading is moved to the nearest grid point: two series a few seconds out
+/// of step would otherwise leave a slot empty where one takes over from the
+/// other, and the HR-led window counts an empty slot as a hole.
+Future<Substrate> ouraHr(String deviceId, int from, int to) async {
+  final c = kHrCadenceSec[kOuraFamily]!;
+  final db = await LocalDb.instance;
+  final args = [deviceId, kOuraFamily, from - c, to + c];
+  final own = await db.rawQuery(
+    'SELECT rec_ts, hr FROM decoded_onehz WHERE device_id = ? '
+    'AND device_family = ? AND rec_ts >= ? AND rec_ts <= ? AND hr > 0 '
+    'ORDER BY rec_ts',
+    args,
+  );
+  final beats = await db.rawQuery(
+    'SELECT COALESCE(beat_ts_ms, rr_ts_ms) AS t, rr_ms AS rr FROM decoded_rr '
+    'WHERE device_id = ? AND device_family = ? AND rec_ts >= ? AND rec_ts <= ?',
+    args,
+  );
+  if (own.isEmpty && beats.isEmpty) return Substrate.empty;
+  // The 5 minutes the ring is still in have no rate yet: it would be stamped
+  // ahead of the newest data.
+  final newest = (await db.rawQuery(
+    'SELECT MAX(ts_ms) AS t FROM decoded_rr WHERE device_id = ?',
+    [deviceId],
+  )).first['t'] as num?;
+  return constructWearable(
+      () => _ouraHr(deviceId, own, beats, newest, c, from, to));
+}
+
+Substrate _ouraHr(String deviceId, List<Map<String, Object?>> own,
+    List<Map<String, Object?>> beats, num? newestMs, int c, int from, int to) {
+  final at = <int, int>{
+    for (final h in ana.hrFromBeats(
+      [for (final b in beats) (b['rr'] as num).toDouble()],
+      [for (final b in beats) (b['t'] as num).toDouble()],
+      windowSec: c,
+    ))
+      if (h.endSec * 1000 <= (newestMs ?? 0)) h.endSec: h.bpm.round(),
+    for (final r in own)
+      ((r['rec_ts'] as num) / c).round() * c: (r['hr'] as num).toInt(),
+  }..removeWhere((t, _) => t < from || t > to);
+  if (at.isEmpty) return Substrate.empty;
+  final ts = at.keys.toList()..sort();
+  return _ouraColumns(deviceId, ts, [for (final t in ts) at[t]!],
+      List<int>.filled(ts.length, 0));
+}
+
+/// The ring's day over `[from, to]` as a substrate: its heart rate
+/// ([ouraHr]) with the skin temperature of the reading nearest
 /// each (within [kHrCadenceSec], centi-°C, 0 = none) and its own beats; with
 /// no HR, its temperature rows alone ([_ouraTempSubstrate]). Empty when
 /// there is neither.
 Future<Substrate> ouraSubstrate(String deviceId, int from, int to) async {
-  final sub = await sparseHrSubstrate(kOuraFamily, deviceId, from, to);
+  final sub = await ouraHr(deviceId, from, to);
   if (sub.isEmpty) return _ouraTempSubstrate(deviceId, from, to);
   final c = kHrCadenceSec[kOuraFamily]!;
   final temps = await _ouraTempRows(deviceId, from - c, to + c);
@@ -109,16 +167,24 @@ Substrate _ouraSubstrate(Substrate sub, List<Map<String, Object?>> temps,
 Future<Substrate> _ouraTempSubstrate(String deviceId, int from, int to) async {
   final rows = await _ouraTempRows(deviceId, from, to);
   if (rows.isEmpty) return Substrate.empty;
-  return constructWearable(() => _ouraTempColumns(deviceId, rows));
+  return constructWearable(() => _ouraColumns(
+        deviceId,
+        [for (final r in rows) (r['rec_ts'] as num).toInt()],
+        List<int>.filled(rows.length, 0),
+        [for (final r in rows) ((r['skin_temp_c'] as num) * 100).round()],
+      ));
 }
 
-Substrate _ouraTempColumns(String deviceId, List<Map<String, Object?>> rows) {
-  final n = rows.length;
+/// The ring's per-reading columns as a substrate: HR (0 = none) and skin
+/// temperature (centi-°C, 0 = none), absent gravity, no beats.
+Substrate _ouraColumns(
+    String deviceId, List<int> tsSec, List<int> hr, List<int> skinTemp) {
+  final n = tsSec.length;
   final zeros = List<double>.filled(n, 0);
   final none = List<int>.filled(n, -1);
   return Substrate(
-    tsSec: [for (final r in rows) (r['rec_ts'] as num).toInt()],
-    hr: List<int>.filled(n, 0),
+    tsSec: tsSec,
+    hr: hr,
     rrTsMs: const [],
     rrMs: const [],
     ax: zeros,
@@ -126,9 +192,7 @@ Substrate _ouraTempColumns(String deviceId, List<Map<String, Object?>> rows) {
     az: zeros,
     spo2Red: List<int>.filled(n, 0),
     spo2Ir: List<int>.filled(n, 0),
-    skinTemp: [
-      for (final r in rows) ((r['skin_temp_c'] as num) * 100).round(),
-    ],
+    skinTemp: skinTemp,
     skinContact: List<int>.filled(n, 0),
     stepCount: none,
     hrValid: none,
@@ -138,11 +202,17 @@ Substrate _ouraTempColumns(String deviceId, List<Map<String, Object?>> rows) {
   );
 }
 
-/// `{local day -> last HR or temperature second}` over [deviceId]'s rows:
-/// the days this ring alone can put up for derivation.
+/// `{local day -> last HR, beat or temperature second}` over [deviceId]'s
+/// rows: the days this ring alone can put up for derivation.
 Future<Map<String, int>> ouraRecTsMaxByDay(String deviceId) async {
   final out = await sparseHrRecTsMaxByDay(kOuraFamily, deviceId);
-  for (final r in await _ouraTempRows(deviceId)) {
+  // The last beat per 5 minutes is enough to name the day.
+  final beats = await (await LocalDb.instance).rawQuery(
+    'SELECT MAX(rec_ts) AS rec_ts FROM decoded_rr '
+    'WHERE device_id = ? AND device_family = ? GROUP BY rec_ts / 300',
+    [deviceId, kOuraFamily],
+  );
+  for (final r in [...beats, ...await _ouraTempRows(deviceId)]) {
     final t = (r['rec_ts'] as num).toInt();
     final day = dayLabelOf(DateTime.fromMillisecondsSinceEpoch(t * 1000));
     if (t > (out[day] ?? 0)) out[day] = t;
@@ -155,7 +225,7 @@ Future<Map<String, int>> ouraRecTsMaxByDay(String deviceId) async {
 /// sleep, unstaged, after the ring's own night and only where that one is
 /// not. Null with no sustained dip.
 Future<VendorNight?> ouraNight(String deviceId, int from, int to) async {
-  final sub = await sparseHrSubstrate(kOuraFamily, deviceId, from, to);
+  final sub = await ouraHr(deviceId, from, to);
   if (sub.isEmpty) return null;
   final w = hrLedWindow(sub.tsSec, sub.hr, kHrCadenceSec[kOuraFamily]!);
   if (w == null) return null;
@@ -169,7 +239,7 @@ Future<VendorNight?> ouraNight(String deviceId, int from, int to) async {
 
 /// Oura's column of the metric x device table (PLAN §3b, §8), as served.
 final Map<String, Cell> kOuraColumn = {
-  // Ours is the HR-led window off its 5-minute HR (in bed); the ring's is
+  // Ours is the HR-led window off its 5-minute HR ([ouraHr], in bed); the ring's is
   // the night it staged.
   'sleep_window': Cell(
     ours: (d, _) => at(d, ['hr_sleep_window', 'in_bed_min']),
