@@ -31,6 +31,8 @@ const Map<String, Set<String>> kVendorStagesReported = {
   'miband234': {'wake', 'light', 'deep'},
   'pebble': {'light', 'deep'},
   kHrWindowNightSource: {},
+  kDeviceBedtimeNightSource: {},
+  kUserWindowNightSource: {},
 };
 
 Set<String> vendorStagesReported(String? family) =>
@@ -46,6 +48,20 @@ const String kOurRingNightSource = 'hr_5min_stager';
 /// epoch, no stages ([kVendorStagesReported]). Ours, from the HR fallback
 /// ('auto_fallback'), not the device's.
 const String kHrWindowNightSource = 'hr_5min_window';
+
+/// [VendorNight.source] of a night that is the stretch in bed a device
+/// reported, with nothing about sleep in it (an Oura Ring 5's 0x76 record):
+/// one epoch, no stages. Also the day's `sleep_source`, by which every reader
+/// knows the night has a time in bed and NO time asleep.
+///
+/// It stands only where the device staged no night, and only on a day our own
+/// rows saw nothing of ([vendorNightRejection]).
+const String kDeviceBedtimeNightSource = 'device_bedtime';
+
+/// [VendorNight.source] of the window the user set themselves for a day only a
+/// wearable covers: there is nothing to stage it with, so it is a time in bed
+/// too. The day keeps the user's own `sleep_source`.
+const String kUserWindowNightSource = 'user_window';
 
 /// The point list a night is drawn and read from: each epoch's stage from its
 /// start, closed by a final point at wake. A stretch no epoch covers gets an
@@ -244,6 +260,8 @@ String? vendorNightRejection(
     return 'degenerate';
   }
   if (unclaimed) return null;
+  // Rows of ours can stage the night; a bare time in bed must not replace that.
+  if (n.source == kDeviceBedtimeNightSource) return 'unstaged';
   if (ours == null) return 'no_own_sleep';
   if (!vendorEdgesAgree(
       n.onsetSec, n.offsetSec, ours.onsetSec, ours.offsetSec)) {

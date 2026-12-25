@@ -31,7 +31,7 @@ import 'package:openstrap_analytics/onehz.dart';
 // normalisation has ONE definition across the pipeline and the coordinator
 // instead of two that can drift.
 import 'inputs/garmin_inputs.dart'
-    show isWearableFamily, kHrCadenceSec, kOneHzRunGapSec;
+    show inBedOnlyNight, isWearableFamily, kHrCadenceSec, kOneHzRunGapSec;
 import 'ed2b_stream_diagnostics.dart';
 import 'night_rr_state.dart';
 import 'hr_max.dart'
@@ -48,6 +48,7 @@ import 'step_cadence.dart' show cadenceSpmForMinutes;
 // and a second copy here would be the exact drift SLP-09's timezone guard is
 // about.
 import 'substrate.dart' show tzOffsetSecondsAt;
+import 'vendor_sleep.dart' show kDeviceBedtimeNightSource;
 
 const MetricCfg _skinTempAdcCfg = MetricCfg(
   minVal: 1.0,
@@ -1507,7 +1508,11 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
 
   // ── curve series for the UI ────────────────────────────────────────────────
   final hrCurve = _downsampleHr(d.dayTsSec, d.dayHr);
-  final hypnogram = _hypnogramSegments(d);
+  // A bare time in bed has no stages to draw, regularity to read off them, or
+  // sleep to export.
+  final inBedOnly = inBedOnlyNight(d.sleepSource, d.deviceFamily);
+  final hypnogram =
+      inBedOnly ? const <Map<String, dynamic>>[] : _hypnogramSegments(d);
   // `nnTimes` is re-based to ~0 by `correctRr` (it sums RR intervals from a
   // zero clock), so the timeline needs the wall-clock instant that clock starts
   // at: the START of the first RR interval = its END stamp minus its own
@@ -1661,7 +1666,8 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
       tier: Tier.high,
       // What the window was actually read off: the device's own staged night,
       // a wearable's sparse HR (no accelerometer), or our 1 Hz streams.
-      inputs: d.sleepSource == 'vendor_staged'
+      inputs: d.sleepSource == 'vendor_staged' ||
+              d.sleepSource == kDeviceBedtimeNightSource
           ? const ['vendor_sleep_epoch']
           : isWearableFamily(d.deviceFamily)
               ? const ['hr_sparse']
@@ -1670,6 +1676,9 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     'accounting': _envelope(
       hasSleep
           ? {
+              // Its presence says "this day has a night" all over the app. On
+              // an [inBedOnlyNight] it is the time IN BED and is never shown
+              // or trended as time asleep.
               'tst_sec': tstSec,
               'waso_sec': wasoSec,
               'in_bed_sec': inBedSec,
@@ -2184,7 +2193,9 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
       'rem_min': remSec == null ? null : (remSec / 60).roundToDouble(),
       'deep_min': deepSec == null ? null : (deepSec / 60).roundToDouble(),
       'light_min': lightSec == null ? null : (lightSec / 60).roundToDouble(),
-      'tst_min': tstSec == null ? null : (tstSec / 60).roundToDouble(),
+      'tst_min': tstSec == null || inBedOnly
+          ? null
+          : (tstSec / 60).roundToDouble(),
       'lf_hf': lfhf == null ? null : _round(lfhf, 3),
       'hrv_cv': hrvCv == null ? null : _round(hrvCv, 1),
       // 24/7 irregular-rhythm screen flag (1/0) → drives trend + notification.
@@ -2206,11 +2217,12 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
           : (unobservedSec / 60).roundToDouble(),
       // SLP-03 — sustained awakenings (a floor) + the longest unbroken stretch.
       'awakenings': (runs['awakenings'] as int?)?.toDouble(),
-      'longest_sleep_min': (runs['longest_sleep_sec'] as int?) == null
+      'longest_sleep_min': (runs['longest_sleep_sec'] as int?) == null ||
+              inBedOnly
           ? null
           : ((runs['longest_sleep_sec'] as int) / 60).roundToDouble(),
       // SLP-02 — forced-window sleep-onset latency only (see [_sleepRuns]).
-      'sol_min': (runs['sol_sec'] as int?) == null
+      'sol_min': (runs['sol_sec'] as int?) == null || inBedOnly
           ? null
           : ((runs['sol_sec'] as int) / 60).roundToDouble(),
       // SLP-09 / L10 — WHERE ON THE CLOCK the night sat. Mid-sleep is computed

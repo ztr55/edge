@@ -1429,11 +1429,14 @@ Future<Map<String, Map<String, Object?>>?> dayCells(String date) async {
       }
     }
   }
-  // The stored night IS the watch's own when it staged it, so its in-bed span
+  // The stored night IS the watch's own when it staged it or reported the time
+  // in bed, so its in-bed span
   // (onset to wake, the quantity our HR-led window measures) is the watch's
   // value, not ours.
   final inBed = nightInBedMin(day);
-  if (day['sleep_source'] == 'vendor_staged' && inBed != null) {
+  if ((day['sleep_source'] == 'vendor_staged' ||
+          day['sleep_source'] == kDeviceBedtimeNightSource) &&
+      inBed != null) {
     deviceValues['in_bed_min'] = inBed;
   }
   // A ring's stage minutes arrive page by page, each at its own stamp, so a
@@ -1494,6 +1497,18 @@ Future<Map<String, Map<String, Object?>>?> dayCells(String date) async {
     method: hrMethod(day['device_family'] as String?),
     family: day['device_family'] as String?,
   );
+  // The user's own window is the night, whatever else was found: theirs, not
+  // the device's, and off no method.
+  if (inBed != null &&
+      (day['sleep_source'] == 'manual' ||
+          day['sleep_source'] == 'confirmed') &&
+      cells.containsKey('sleep_window')) {
+    cells['sleep_window'] = {
+      'class': MetricClass.ours.name,
+      'value': inBed,
+      'method': null,
+    };
+  }
   for (final (row, slot, why) in const [
     ('hrv', 'rmssd', Why.noDeviceHrv),
     ('spo2', 'spo2', Why.noDeviceSpo2),

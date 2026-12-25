@@ -19,6 +19,11 @@
 //     existing `vendor_staged` rung; it reports wake, so efficiency and
 //     awakenings are ours off it, and sleep debt, need and regularity follow
 //     from its nights.
+//   * where it staged none, the time in bed it reported (its 0x76 record, also
+//     in `vendor_sleep_epoch`, as [kDeviceBedtimeNightSource]) -> the night's
+//     window alone. The figures read inside a night are ours off it; it is no
+//     time asleep, so nothing about sleep itself is. The only night a Ring 5
+//     sends: the Oura app stages it on the phone.
 //   * its stage minutes, RMSSD and SpO2 (`observation`) -> [kDeviceValueSlot],
 //     served beside ours, never read here.
 // Its steps, motion and raw PPG are banked verbatim in `raw_archive` and not
@@ -240,7 +245,7 @@ Future<VendorNight?> ouraNight(String deviceId, int from, int to) async {
 /// Oura's column of the metric x device table (PLAN §3b, §8), as served.
 final Map<String, Cell> kOuraColumn = {
   // Ours is the HR-led window off its 5-minute HR ([ouraHr], in bed); the ring's is
-  // the night it staged.
+  // the night it staged, or the time in bed it reported.
   'sleep_window': Cell(
     ours: (d, _) => at(d, ['hr_sleep_window', 'in_bed_min']),
     device: 'in_bed_min',

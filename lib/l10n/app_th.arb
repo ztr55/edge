@@ -8652,6 +8652,9 @@
   "@sleepDetailStagedByRing": {
     "description": "Chip on a night whose window and stages came from the user's ring rather than our own detection."
   },
+  "sleepDetailTimeInBed": "เวลาบนเตียง",
+  "sleepDetailWindowBedtime": "อุปกรณ์ของคุณรายงานเวลาบนเตียงนี้",
+  "sleepDetailWindowBedtimeBody": "อุปกรณ์ไม่ได้บอกว่าคุณหลับเมื่อไร จึงไม่แสดงระยะเวลาที่หลับ",
   "sleepDetailWindowAuto": "แบ่งระยะช่วงนี้จากสัญญาณ",
   "@sleepDetailWindowAuto": {
     "description": "Label when the sleep window was auto-staged from the signals."

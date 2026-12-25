@@ -20,7 +20,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:provider/provider.dart';
 
-import '../../compute/vendor_sleep.dart' show vendorStagesReported;
+import '../../compute/vendor_sleep.dart'
+    show kDeviceBedtimeNightSource, vendorStagesReported;
 import '../../data/day_label.dart';
 import '../../data/local_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -273,7 +274,10 @@ class SleepData {
     this.deviceNights = const [],
   });
 
-  bool get hasNight => night['duration_min'] is num;
+  bool get hasNight => night['duration_min'] is num || inBedOnly;
+
+  /// The night is a time in bed: a window, no time asleep (`inBedOnlyNight`).
+  bool get inBedOnly => night['in_bed_only'] == true;
 
   /// Whether tonight's need, debt and bedtime belong under this night. They
   /// come from today's cross-day rollup whichever night is selected, so on
@@ -1014,9 +1018,13 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         : math.max(0, inBed - unobserved);
     return Surface(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(hm(tst), style: F.n48.copyWith(color: p.ink)),
+        Text(hm(d.inBedOnly ? inBed : tst),
+            style: F.n48.copyWith(color: p.ink)),
         const SizedBox(height: S.x1),
-        Text(l?.sleepDetailTotalSleep ?? 'Total sleep',
+        Text(
+            d.inBedOnly
+                ? (l?.sleepDetailTimeInBed ?? 'Time in bed')
+                : (l?.sleepDetailTotalSleep ?? 'Total sleep'),
             style: F.cap.copyWith(color: p.ink3)),
         // A second sleep or naps the same day. Absent total stays absent: an
         // unjudged nap day publishes no total, so nothing is claimed here.
@@ -1039,7 +1047,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
             ),
           ]),
         ],
-        if (inBed != null || eff != null) ...[
+        if (!d.inBedOnly && (inBed != null || eff != null)) ...[
           const SizedBox(height: S.x4),
           InlineMetrics([
             if (inBed != null) (l?.sleepDetailInBed ?? 'IN BED', hm(inBed), C.indigo),
@@ -1111,6 +1119,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     final mine = source == 'manual' || source == 'confirmed';
     final fallback = source == 'auto_fallback';
     final vendor = source == 'vendor_staged';
+    final bedtime = source == kDeviceBedtimeNightSource;
 
     final busy = _saving;
     // Every button below acts on `day`, the night drawn. While a day step is
@@ -1134,6 +1143,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                             'This window was inferred from heart rate')
                         : vendor
                         ? (l?.sleepDetailStagedByRing ?? 'Staged by your device')
+                        : bedtime
+                        ? (l?.sleepDetailWindowBedtime ??
+                            'Your device reported this time in bed')
                         : (l?.sleepDetailWindowAuto ??
                             'This window was staged from the signals'),
                 style: F.body.copyWith(color: p.ink),
@@ -1146,6 +1158,15 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
               l?.sleepDetailWindowFallbackBody ??
                   'Staging could not find the edges, so the times are a best '
                       'guess.',
+              style: F.cap.copyWith(color: p.ink3),
+            ),
+          ],
+          if (bedtime) ...[
+            const SizedBox(height: S.x2),
+            Text(
+              l?.sleepDetailWindowBedtimeBody ??
+                  'It does not say when you were asleep, so no time asleep is '
+                      'shown.',
               style: F.cap.copyWith(color: p.ink3),
             ),
           ],
@@ -2220,7 +2241,8 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     // band edges are formatted back into clock times, which is the only form
     // anyone reads a bedtime in.
     final onset = (n['onset_ts'] as num?)?.round();
-    if (onset != null && d.onsetHistory.isNotEmpty) {
+    // Going to bed is not falling asleep, which the row asks about.
+    if (onset != null && !d.inBedOnly && d.onsetHistory.isNotEmpty) {
       final rel = [for (final o in d.onsetHistory) _relMinutes(o, onset)];
       rows.add(_Compare(
         label: l?.sleepDetailAskOnTime ??

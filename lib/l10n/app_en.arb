@@ -9116,6 +9116,18 @@
   "@sleepDetailStagedByRing": {
     "description": "Chip on a night whose window and stages came from the user's ring rather than our own detection."
   },
+  "sleepDetailTimeInBed": "Time in bed",
+  "@sleepDetailTimeInBed": {
+    "description": "Label under the sleep figure when all that is known is how long the user was in bed, not how long they slept. Shown on the Sleep screen and in Home's sleep ring."
+  },
+  "sleepDetailWindowBedtime": "Your device reported this time in bed",
+  "@sleepDetailWindowBedtime": {
+    "description": "Line on the Sleep screen's window card for a night whose start and end a ring or watch reported as time in bed."
+  },
+  "sleepDetailWindowBedtimeBody": "It does not say when you were asleep, so no time asleep is shown.",
+  "@sleepDetailWindowBedtimeBody": {
+    "description": "Second line on that card: the device reports nothing about sleep itself."
+  },
   "sleepDetailWindowAuto": "This window was staged from the signals",
   "@sleepDetailWindowAuto": {
     "description": "Label when the sleep window was auto-staged from the signals."
