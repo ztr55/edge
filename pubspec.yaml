@@ -298,7 +298,9 @@ dependencies:
       # only; WHOOP decode untouched.
       # REPIN: ztr55/protocol oura/bedtime-period @ a7fab24, one commit on top:
       # decodeBedtimePeriod (the Oura time in bed record). An addition.
-      ref: a7fab24a5f00ecefcd42ccc03c5692693ade3815
+      # REPIN: ztr55/protocol oura/sleep-analysis @ e1024d3, one commit on top:
+      # ouraCmdCheckSleepAnalysis and its answer. An addition.
+      ref: e1024d332b223e9496d66e44b6848abcd162faed
   openstrap_analytics:
     git:
       url: https://github.com/ztr55/analytics.git

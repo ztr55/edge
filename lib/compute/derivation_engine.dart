@@ -2412,7 +2412,10 @@ const String kAnalyticsPin = '17fc3d07ca92f9ea137b617b396a2822738c437f';
 // derivation reads anything new. WHOOP output unchanged.
 // REPIN @ a7fab24: ztr55/protocol oura/bedtime-period (fork), one commit on top
 // of 27fc867: decodeBedtimePeriod. An addition; the bump is 149 → 150.
-const String kProtocolPin = 'a7fab24a5f00ecefcd42ccc03c5692693ade3815';
+// REPIN @ e1024d3: ztr55/protocol oura/sleep-analysis (fork), one commit on top
+// of a7fab24: the sleep analysis request. NO kAlgoVersion bump: nothing decoded
+// changes, and a report that arrives sooner reads as one that arrived later.
+const String kProtocolPin = 'e1024d332b223e9496d66e44b6848abcd162faed';
 
 // Fold idempotency, the minimum-nights warm-up, and legacy-payload handling
 // all live in SleepProfilePolicy (pure, unit-tested) — see

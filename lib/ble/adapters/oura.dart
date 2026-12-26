@@ -159,6 +159,16 @@ class OuraAdapter extends BandAdapter {
   /// gets wrong still syncs.
   final bool extendedSync;
 
+  /// Ask the ring to run its sleep analysis before the drain, as the vendor app
+  /// does: its newest events are then readable, and the time in bed of a night
+  /// that is over may come in this sync instead of hours later. It is asked
+  /// once; a ring that refuses or does not answer is drained all the same. While
+  /// it reports the analysis running, the drain waits for it as it always did.
+  ///
+  /// What it does to a night still going is not known. A report closed too early
+  /// is passed over by its reader (`wholeBedtimes`).
+  final bool sleepAnalysis;
+
   /// `capability id -> version` as the ring reported them this session, or
   /// null when they were not asked for or not answered.
   Map<int, int>? get capabilities => _capabilities;
@@ -178,6 +188,7 @@ class OuraAdapter extends BandAdapter {
     this.capabilityTimeout,
     this.bundling,
     this.extendedSync = false,
+    this.sleepAnalysis = false,
   })  : nowSeconds = nowSeconds ??
             (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
         tzHalfHours = tzHalfHours ??
@@ -419,6 +430,8 @@ class OuraAdapter extends BandAdapter {
         link.log('oura: time-sync write refused; no new origin this session. '
             'Readings are stamped only if a stored anchor covers them.');
       }
+
+      if (sleepAnalysis) await _askSleepAnalysis(link, inbox);
 
       var cursor = startCursorDs;
       var steps = 0;
@@ -748,6 +761,26 @@ class OuraAdapter extends BandAdapter {
     link.log(state == null
         ? 'oura: no answer to the bundling switch.'
         : 'oura: bundling is ${state ? 'on' : 'off'}.');
+  }
+
+  /// Ask for the sleep analysis ([sleepAnalysis]) and log the answer.
+  Future<void> _askSleepAnalysis(BandLink link, _Inbox inbox) async {
+    if (!await link.write(kOuraCommandChar, ouraCmdCheckSleepAnalysis())) {
+      link.log('oura: sleep analysis request refused.');
+      return;
+    }
+    final reply = await inbox.firstWhere(
+        (f) =>
+            ouraCheckSleepAnalysisResult(f) != null ||
+            ouraIsUnsupported(f, 0x28) ||
+            ouraIsAuthRequired(f),
+        replyTimeout);
+    final ok = reply == null ? null : ouraCheckSleepAnalysisResult(reply);
+    link.log(switch (ok) {
+      true => 'oura: sleep analysis asked for.',
+      false => 'oura: the ring declined the sleep analysis.',
+      null => 'oura: no answer to the sleep analysis request.',
+    });
   }
 
   /// Read one extended-download batch until its summary. The batch comes
