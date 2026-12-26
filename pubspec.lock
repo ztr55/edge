@@ -1066,8 +1066,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: ac9fe48a8cb5fa5fb9f642580ebdc28ad6872247
-      resolved-ref: ac9fe48a8cb5fa5fb9f642580ebdc28ad6872247
+      ref: 26df17900ad0db041d715048b14564d84e507325
+      resolved-ref: 26df17900ad0db041d715048b14564d84e507325
       url: "https://github.com/ztr55/protocol.git"
     source: git
     version: "1.0.0"

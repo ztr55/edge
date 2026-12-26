@@ -1683,6 +1683,41 @@ void main() {
   });
 
 
+  test('the sleep analysis is asked for once, before the history, and only '
+      'when told to; no answer does not stop the sync', () async {
+    for (final (on, answer) in [
+      (false, null),
+      (true, _frame(0x29, [0])),
+      (true, _frame(0x29, [2])),
+      (true, _frame(0x30, [0x28])),
+      (true, null),
+    ]) {
+      final (events, link) = await _drive(
+        OuraAdapter(
+          key: _kKey,
+          confirmTimeout: _kFast,
+          replyTimeout: const Duration(milliseconds: 1),
+          sleepAnalysis: on,
+        ),
+        (i, v) => v.first == 0x28
+            ? [?answer]
+            : ringWithOneBatch(i, v),
+      );
+      final sent = [for (final w in link.writes) w.$2];
+      final asks = [
+        for (final (i, w) in sent.indexed)
+          if (w.first == 0x28) i,
+      ];
+      expect(asks, hasLength(on ? 1 : 0));
+      if (on) {
+        expect(sent[asks.single], ouraCmdCheckSleepAnalysis());
+        expect(asks.single, lessThan(sent.indexWhere((w) => w.first == 0x10)));
+      }
+      expect(events.whereType<BandNote>().map((n) => n.key),
+          contains('oura_drain_ok'), reason: '$on $answer');
+    }
+  });
+
   // ── capabilities, bundling, unsolicited notifications ────────────────────
 
   /// Drive [adapter] in real time (a silent ring has to time out for real),
