@@ -9128,6 +9128,14 @@
   "@sleepDetailWindowBedtimeBody": {
     "description": "Second line on that card: the device reports nothing about sleep itself."
   },
+  "sleepDetailWindowRest": "Preliminary time in bed",
+  "@sleepDetailWindowRest": {
+    "description": "Line on the Sleep screen's window card while the night's start and end are only read off when a ring measured its wearer at rest."
+  },
+  "sleepDetailWindowRestBody": "Read off when your device measured your heart rate at rest. Its own record replaces this once it arrives.",
+  "@sleepDetailWindowRestBody": {
+    "description": "Second line on that card: where the times come from, and that the device's own time in bed record will replace them."
+  },
   "sleepDetailWindowAuto": "This window was staged from the signals",
   "@sleepDetailWindowAuto": {
     "description": "Label when the sleep window was auto-staged from the signals."

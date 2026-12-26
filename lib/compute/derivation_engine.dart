@@ -73,7 +73,8 @@ import 'inputs/garmin_inputs.dart'
         kOneHzRunGapSec,
         kWearableFamilies,
         methodFamily;
-import 'inputs/oura_inputs.dart' show kOuraFamily, ouraStrapOwnsNight;
+import 'inputs/oura_inputs.dart'
+    show kOuraFamily, ouraRests, ouraStrapOwnsNight;
 import 'inputs/ultrahuman_inputs.dart' show ultrahumanDayBlock;
 import 'hr_max.dart'
     show
@@ -2069,7 +2070,14 @@ import 'vendor_sleep.dart';
 // (ble/adapters/oura.dart _holdBeats): some were stored out of order, which raised
 // RMSSD. That is at ingest, so it holds for beats synced from now on.
 // Days of other devices do not move.
-const int kAlgoVersion = 150;
+// 150 → 151: an Oura ring's night is no longer read off the level of its heart rate
+// (hrLedWindow): once 149 gave it waking heart rate, that marked only a part
+// of the night. Until the ring reports its time in bed, the night is the
+// stretch it kept sending its own heart rate over (oura_inputs.dart ouraRests,
+// kDeviceRestNightSource), and a report that covers only part of that stretch is
+// passed over (wholeBedtimes). Nights stored by 149 and 150 off the level are
+// replaced or withdrawn. Days of other devices do not move.
+const int kAlgoVersion = 151;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -5336,6 +5344,14 @@ class DerivationEngine {
     // either: it stands as they set it.
     final wearableDay =
         (searchSub.lastTs ?? -1) < _localDayLabelToSec(dayId);
+    if (wearableDay && override == null) {
+      // A report the ring closed in the middle of the night is not the night.
+      final active = await activeWearable();
+      if (active != null && active.$2 == kOuraFamily) {
+        vendorNights = wholeBedtimes(vendorNights,
+            (await ouraRests(active.$1, range.$1, range.$2)).rests);
+      }
+    }
     final ownNight = !wearableDay
         ? null
         : override == null
@@ -8428,7 +8444,8 @@ class DerivationEngine {
       // Its own table, so no band row this already wrote moves.
       seriesMethod: seriesMethodFor(daySub.deviceFamily,
           vendorNight: day.sleepSource == 'vendor_staged' ||
-              day.sleepSource == kDeviceBedtimeNightSource,
+              day.sleepSource == kDeviceBedtimeNightSource ||
+              day.sleepSource == kDeviceRestNightSource,
           strapNight: strapNight,
           provisionalReadiness: ((bundle['clinical'] as Map?)?[
                   'readiness_composite'] as Map?)?['provisional'] ==
@@ -8919,10 +8936,10 @@ class DerivationEngine {
   ) {
     // A device's time in bed is read off its own record, not off rows a prune
     // could have shortened: the newest reading of it stands, over an earlier
-    // one and over our heart-rate window.
-    if (next.sleepSource == kDeviceBedtimeNightSource &&
-        (prev.sleepSource == kDeviceBedtimeNightSource ||
-            prev.sleepSource == 'auto_fallback')) {
+    // one, over the stretch that stood in for it and over our heart-rate window.
+    const bed = {kDeviceBedtimeNightSource, kDeviceRestNightSource};
+    if (bed.contains(next.sleepSource) &&
+        (bed.contains(prev.sleepSource) || prev.sleepSource == 'auto_fallback')) {
       return false;
     }
     final vendorWins = next.sleepSource == 'vendor_staged' &&

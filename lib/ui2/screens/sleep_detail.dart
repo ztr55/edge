@@ -21,7 +21,10 @@ import 'package:openstrap_analytics/onehz.dart' as ana;
 import 'package:provider/provider.dart';
 
 import '../../compute/vendor_sleep.dart'
-    show kDeviceBedtimeNightSource, vendorStagesReported;
+    show
+        kDeviceBedtimeNightSource,
+        kDeviceRestNightSource,
+        vendorStagesReported;
 import '../../data/day_label.dart';
 import '../../data/local_repository.dart';
 import '../../l10n/app_localizations.dart';
@@ -1120,6 +1123,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     final fallback = source == 'auto_fallback';
     final vendor = source == 'vendor_staged';
     final bedtime = source == kDeviceBedtimeNightSource;
+    final rest = source == kDeviceRestNightSource;
 
     final busy = _saving;
     // Every button below acts on `day`, the night drawn. While a day step is
@@ -1146,6 +1150,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                         : bedtime
                         ? (l?.sleepDetailWindowBedtime ??
                             'Your device reported this time in bed')
+                        : rest
+                        ? (l?.sleepDetailWindowRest ??
+                            'Preliminary time in bed')
                         : (l?.sleepDetailWindowAuto ??
                             'This window was staged from the signals'),
                 style: F.body.copyWith(color: p.ink),
@@ -1167,6 +1174,15 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
               l?.sleepDetailWindowBedtimeBody ??
                   'It does not say when you were asleep, so no time asleep is '
                       'shown.',
+              style: F.cap.copyWith(color: p.ink3),
+            ),
+          ],
+          if (rest) ...[
+            const SizedBox(height: S.x2),
+            Text(
+              l?.sleepDetailWindowRestBody ??
+                  'Read off when your device measured your heart rate at rest. '
+                      'Its own record replaces this once it arrives.',
               style: F.cap.copyWith(color: p.ink3),
             ),
           ],

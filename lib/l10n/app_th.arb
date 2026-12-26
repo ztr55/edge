@@ -8655,6 +8655,8 @@
   "sleepDetailTimeInBed": "เวลาบนเตียง",
   "sleepDetailWindowBedtime": "อุปกรณ์ของคุณรายงานเวลาบนเตียงนี้",
   "sleepDetailWindowBedtimeBody": "อุปกรณ์ไม่ได้บอกว่าคุณหลับเมื่อไร จึงไม่แสดงระยะเวลาที่หลับ",
+  "sleepDetailWindowRest": "เวลาบนเตียงเบื้องต้น",
+  "sleepDetailWindowRestBody": "ประเมินจากช่วงที่อุปกรณ์วัดชีพจรของคุณขณะพัก เมื่อบันทึกของอุปกรณ์มาถึง ข้อมูลนี้จะถูกแทนที่",
   "sleepDetailWindowAuto": "แบ่งระยะช่วงนี้จากสัญญาณ",
   "@sleepDetailWindowAuto": {
     "description": "Label when the sleep window was auto-staged from the signals."

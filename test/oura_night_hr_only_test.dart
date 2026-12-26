@@ -127,13 +127,12 @@ void main() {
     expect((await LocalDb.dayResult(_day))!['rhr'], 51);
   });
 
-  test('with heart rate through the day the night is whole', () async {
+  test('nor is one guessed off a ring that measures all day', () async {
     await _hr(DateTime(2026, 10, 3, 12), DateTime(2026, 10, 3, 22), bpm: 76);
     await _hr(DateTime(2026, 10, 4, 6), DateTime(2026, 10, 4, 22), bpm: 76);
     await derive();
     final cells = (await dayCells(_day))!;
-    expect(cells['sleep_window']!['class'], 'ours');
-    expect(cells['sleep_window']!['value'] as num, closeTo(480, 15));
-    expect(cells['resting_hr']!['value'], isNotNull);
+    expect(cells['sleep_window']!['class'], 'unavailable');
+    expect(cells['resting_hr']!['value'], isNull);
   });
 }

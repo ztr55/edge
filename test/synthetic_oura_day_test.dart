@@ -233,7 +233,7 @@ void main() {
     num v(String row) => cells[row]!['value'] as num;
 
     expect({for (final r in cells.keys) r: cls(r)}, {
-      'sleep_window': 'ours',
+      'sleep_window': 'device',
       'efficiency_awakenings': 'ours',
       'sleep_stages': 'device',
       'naps': 'unavailable',
@@ -285,17 +285,15 @@ void main() {
     expect(cells['stress']!['method'], kRrRingMethod);
     expect(v('spo2'), _ringSpo2);
 
-    // The night is the ring's own hypnogram, our HR-led window beside it;
+    // The night is the ring's own hypnogram, none of ours beside it;
     // efficiency is ours off the ring's stages.
     final full = _payload((await LocalDb.dayResult(_dayId))!);
     expect(full['sleep_source'], 'vendor_staged');
     expect(full['device_family'], kOuraFamily);
     final night = _truth.sleepOffset.difference(_truth.sleepOnset).inMinutes;
-    expect(cells['sleep_window']!['method'], 'hr_5min');
-    expect(v('sleep_window'), (full['hr_sleep_window'] as Map)['in_bed_min']);
-    expect(((cells['sleep_window']!['device_value'] as num) - night).abs(),
-        lessThanOrEqualTo(1), reason: 'onset to wake, at 30-second epochs');
-    expect((v('sleep_window') - night).abs(), lessThanOrEqualTo(25 + 20));
+    expect(full.containsKey('hr_sleep_window'), isFalse);
+    expect((v('sleep_window') - night).abs(), lessThanOrEqualTo(1),
+        reason: 'onset to wake, at 30-second epochs');
     expect(cells['efficiency_awakenings']!['method'], 'device_stages');
     expect(v('efficiency_awakenings'),
         closeTo(100 * _truth.tstMin / night, 0.5));

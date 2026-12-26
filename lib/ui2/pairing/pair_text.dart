@@ -32,7 +32,11 @@ String capabilityLabel(AppLocalizations l, DeviceCapability c) => switch (c) {
 String? capabilityReason(AppLocalizations l, CapabilityStatus s) =>
     switch (s.kind) {
       CapabilityKind.native => null,
-      CapabilityKind.vendorReported => l.capVendorReported,
+      CapabilityKind.vendorReported => switch (s.reasonKey) {
+        kReasonOwnStagesRing => l.capReasonOwnStagesRing,
+        kReasonOwnStages => l.capReasonOwnStages,
+        _ => l.capVendorReported,
+      },
       CapabilityKind.conditional => switch (s.reasonKey) {
         kReasonSkinTempNights => l.capReasonSkinTempNights,
         kReasonSkinTempProvisional => l.capReasonSkinTempProvisional,

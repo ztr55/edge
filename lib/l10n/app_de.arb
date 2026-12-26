@@ -1893,6 +1893,8 @@
   "sleepDetailTimeInBed": "Zeit im Bett",
   "sleepDetailWindowBedtime": "Diese Zeit im Bett kommt von deinem Gerät",
   "sleepDetailWindowBedtimeBody": "Es meldet nicht, wann du geschlafen hast. Deshalb wird keine Schlafdauer angezeigt.",
+  "sleepDetailWindowRest": "Vorläufige Zeit im Bett",
+  "sleepDetailWindowRestBody": "Abgeleitet daraus, wann dein Gerät deinen Puls in Ruhe gemessen hat. Sobald sein eigener Eintrag ankommt, ersetzt er diese Zeiten.",
   "sleepDetailWindowAuto": "Dieser Zeitraum wurde automatisch anhand der Messdaten erkannt",
   "sleepDetailWindowFallbackBody": "Beginn und Ende konnten nicht zuverlässig erkannt werden. Die angezeigten Zeiten sind deshalb Schätzungen.",
   "sleepDetailWindowSol": "Vom Beginn des Zeitraums bis zum Einschlafen: {band}.",

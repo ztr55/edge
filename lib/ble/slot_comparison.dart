@@ -37,7 +37,8 @@ enum CapabilityKind { native, conditional, vendorReported }
 class CapabilityStatus {
   final CapabilityKind kind;
 
-  /// Required (nonblank) when [kind] is conditional, else null.
+  /// Required (nonblank) when [kind] is conditional. On a vendorReported one,
+  /// what the device's own number rests on, when there is more to say than that.
   final String? reasonKey;
   const CapabilityStatus(this.kind, {this.reasonKey});
 }
@@ -137,7 +138,7 @@ const String kReasonEarly = 'capReasonEarly';
 /// kSkinTempDevMinNights).
 const String kReasonFirstNights = 'capReasonFirstNights';
 
-/// A wearable's sleep window is ours, its stages the device's own
+/// A wearable's sleep window is ours (an Oura's its own), its stages the device's
 /// (`sleep_stages` is a device-only row).
 const String kReasonOwnStagesRing = 'capReasonOwnStagesRing';
 const String kReasonOwnStages = 'capReasonOwnStages';
@@ -175,7 +176,9 @@ SlotComparison withServedRows(SlotComparison c, Set<String> served) =>
               : (value.reasonKey == kReasonOwnStages ||
                           value.reasonKey == kReasonOwnStagesRing) &&
                       !served.contains('sleep_stages')
-                  ? _native
+                  ? (value.kind == CapabilityKind.vendorReported
+                      ? const CapabilityStatus(CapabilityKind.vendorReported)
+                      : _native)
                   : value,
       }),
     );
@@ -296,15 +299,19 @@ Map<DeviceCapability, _Claim> _columnClaims(BandEntry e) {
   for (final m in kCapabilityRow.entries) {
     var status = _statusOf(cls[m.value], col[m.value]);
     if (status == null) continue;
-    if (status.kind == CapabilityKind.native) {
-      status = switch (m.key) {
-        // Ours is the window; the stages are the device's own.
-        DeviceCapability.sleep when cls['sleep_stages'] == MetricClass.device =>
-          _when(e.kind == DeviceKind.ring
+    // The window is ours or, on an Oura, the device's; the stages are the
+    // device's own either way.
+    if (m.key == DeviceCapability.sleep &&
+        (status.kind == CapabilityKind.native ||
+            status.kind == CapabilityKind.vendorReported) &&
+        cls['sleep_stages'] == MetricClass.device) {
+      status = CapabilityStatus(
+          status.kind == CapabilityKind.vendorReported
+              ? CapabilityKind.vendorReported
+              : CapabilityKind.conditional,
+          reasonKey: e.kind == DeviceKind.ring
               ? kReasonOwnStagesRing
-              : kReasonOwnStages),
-        _ => status,
-      };
+              : kReasonOwnStages);
     }
     if (status.reasonKey == kReasonEarly) {
       status = switch (m.key) {
