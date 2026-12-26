@@ -101,16 +101,16 @@ void main() {
     expect((await ouraHr('oura-other', _noon, _noon + 3600)).isEmpty, isTrue);
   });
 
-  test('a day with beats alone is derived, its night and resting HR read off '
-      'them', () async {
+  test('a day with beats alone is derived, and no night guessed off them',
+      () async {
     await _beats(_sec(DateTime(2026, 10, 3, 12)), 10 * 3600 * 80 ~/ 60, 80);
     await _beats(_sec(DateTime(2026, 10, 3, 22)), 8 * 3600 * 54 ~/ 60, 54);
     await _beats(_sec(DateTime(2026, 10, 4, 6)), 12 * 3600 * 80 ~/ 60, 80);
     expect((await ouraRecTsMaxByDay(_ring)).keys, contains(_day));
     await DerivationEngine().runDays(_profile, {_day}, force: true);
+    expect(await LocalDb.dayResult(_day), isNotNull);
     final cells = (await dayCells(_day))!;
-    expect(cells['sleep_window']!['value'] as num, closeTo(480, 15));
-    expect(cells['resting_hr']!['value'] as num, closeTo(54, 1));
-    expect(cells['resting_hr']!['method'], 'hr_5min');
+    expect(cells['sleep_window']!['class'], 'unavailable');
+    expect(cells['resting_hr']!['value'], isNull);
   });
 }

@@ -1832,6 +1832,8 @@
   "sleepDetailTimeInBed": "Temps au lit",
   "sleepDetailWindowBedtime": "Votre appareil a signalé ce temps au lit",
   "sleepDetailWindowBedtimeBody": "Il n’indique pas quand vous dormiez, donc aucune durée de sommeil n’est affichée.",
+  "sleepDetailWindowRest": "Temps au lit provisoire",
+  "sleepDetailWindowRestBody": "Déduit des moments où votre appareil a mesuré votre pouls au repos. Son propre relevé le remplacera dès son arrivée.",
   "sleepDetailWindowAuto": "Cette fenêtre a été estimée à partir des signaux",
   "sleepDetailWindowFallbackBody": "L'analyse n'a pas pu trouver les limites, donc ces horaires sont une estimation.",
   "sleepDetailWindowSol": "Du début de votre fenêtre jusqu'à l'endormissement : {band}.",

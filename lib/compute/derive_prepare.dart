@@ -563,6 +563,7 @@ SleepSessionCandidate prepareSleepSessionCandidate(
               kOurRingNightSource => 'auto',
               kHrWindowNightSource => 'auto_fallback',
               kDeviceBedtimeNightSource => kDeviceBedtimeNightSource,
+              kDeviceRestNightSource => kDeviceRestNightSource,
               _ => 'vendor_staged',
             },
             deviceNight: true,

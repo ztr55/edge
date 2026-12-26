@@ -32,6 +32,7 @@ const Map<String, Set<String>> kVendorStagesReported = {
   'pebble': {'light', 'deep'},
   kHrWindowNightSource: {},
   kDeviceBedtimeNightSource: {},
+  kDeviceRestNightSource: {},
   kUserWindowNightSource: {},
 };
 
@@ -57,6 +58,36 @@ const String kHrWindowNightSource = 'hr_5min_window';
 /// It stands only where the device staged no night, and only on a day our own
 /// rows saw nothing of ([vendorNightRejection]).
 const String kDeviceBedtimeNightSource = 'device_bedtime';
+
+/// [VendorNight.source] and `sleep_source` of the night until the device reports
+/// its time in bed: the stretch over which it kept sending its own heart rate,
+/// for a device that does so only while its wearer rests
+/// (inputs/oura_inputs.dart ouraRests). A time in bed too, and preliminary.
+const String kDeviceRestNightSource = 'device_rest';
+
+/// How much of a rest stretch a reported time in bed may leave out at either end
+/// and still be the whole of it ([wholeBedtimes]). On a Ring 5 the two were 63
+/// min apart at most, and then the report was the longer one.
+const int kBedtimeCutShortSec = 30 * 60;
+
+/// [nights] less every reported time in bed that one of [rests] shows to be a
+/// part of a night: it overlaps the stretch and leaves out more than
+/// [kBedtimeCutShortSec] of its start or end, as when a device closes its report
+/// in the middle of the night, or splits it. Only a stretch as long as a night
+/// says so: an evening on the couch may run into one.
+List<VendorNight> wholeBedtimes(
+        List<VendorNight> nights, List<({int startSec, int endSec})> rests) =>
+    [
+      for (final n in nights)
+        if (n.source != kDeviceBedtimeNightSource ||
+            !rests.any((r) =>
+                r.endSec - r.startSec >= kVendorNightMinSec &&
+                r.startSec < n.offsetSec &&
+                n.onsetSec < r.endSec &&
+                (r.endSec - n.offsetSec > kBedtimeCutShortSec ||
+                    n.onsetSec - r.startSec > kBedtimeCutShortSec)))
+          n,
+    ];
 
 /// [VendorNight.source] of the window the user set themselves for a day only a
 /// wearable covers: there is nothing to stage it with, so it is a time in bed
@@ -261,7 +292,10 @@ String? vendorNightRejection(
   }
   if (unclaimed) return null;
   // Rows of ours can stage the night; a bare time in bed must not replace that.
-  if (n.source == kDeviceBedtimeNightSource) return 'unstaged';
+  if (n.source == kDeviceBedtimeNightSource ||
+      n.source == kDeviceRestNightSource) {
+    return 'unstaged';
+  }
   if (ours == null) return 'no_own_sleep';
   if (!vendorEdgesAgree(
       n.onsetSec, n.offsetSec, ours.onsetSec, ours.offsetSec)) {

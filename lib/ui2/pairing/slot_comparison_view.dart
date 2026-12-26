@@ -109,12 +109,12 @@ class SlotTable extends StatelessWidget {
             ),
         ]),
         SlotMark(r.everyDay != null, capability: r.capability,
-            slot: DeviceSlot.everyDay, reason: r.everyDay?.kind == CapabilityKind.conditional
+            slot: DeviceSlot.everyDay, reason: r.everyDay?.reasonKey != null
                 ? capabilityReason(l, r.everyDay!) : null,
             waiting: r.everyDay?.reasonKey == kReasonNoValueLately,
             key: ValueKey('slot-everyDay-$k')),
         SlotMark(r.workouts != null, capability: r.capability,
-            slot: DeviceSlot.workoutsOnly, reason: r.workouts?.kind == CapabilityKind.conditional
+            slot: DeviceSlot.workoutsOnly, reason: r.workouts?.reasonKey != null
                 ? capabilityReason(l, r.workouts!) : null, key: ValueKey('slot-workoutsOnly-$k')),
       );
     }

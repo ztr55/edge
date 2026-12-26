@@ -1,0 +1,227 @@
+// An Oura Ring 5 reports a night's time in bed hours after it ended. Until then
+// the night is the stretch it kept sending its own heart rate over, which it
+// does only while its wearer rests; never a guess off the heart rate's level.
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_edge/compute/derivation_engine.dart';
+import 'package:openstrap_edge/compute/inputs/canonical.dart';
+import 'package:openstrap_edge/compute/inputs/oura_inputs.dart';
+import 'package:openstrap_edge/compute/profile.dart';
+import 'package:openstrap_edge/compute/vendor_sleep.dart';
+import 'package:openstrap_edge/data/db.dart';
+import 'package:openstrap_edge/data/local_repository_impl.dart';
+import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const _ring = 'oura-0a1b2c3d';
+const _day = '2026-10-04';
+const _profile = Profile(ageYears: 32, weightKg: 72, heightCm: 176, sex: 'm');
+
+int _at(int day, int h, [int m = 0]) =>
+    DateTime(2026, 10, day, h, m).millisecondsSinceEpoch ~/ 1000;
+
+// The night this was built for: couch, then bed.
+final int _couch = _at(3, 21, 30), _couchEnd = _at(3, 22);
+final int _bed = _at(3, 22, 30), _up = _at(4, 8, 15);
+
+Future<void> _rows(int from, int to, int step, Map<String, Object?> v) async {
+  final batch = (await LocalDb.instance).batch();
+  for (var t = from; t <= to; t += step) {
+    batch.insert('decoded_onehz', {
+      'device_id': _ring, 'device_family': 'oura', 'source': 'oura',
+      'ts_ms': t * 1000, 'rec_ts': t, 'counter': 0, ...v, //
+    });
+  }
+  await batch.commit(noResult: true);
+}
+
+/// The ring's own heart rate over a rest, each for the 5 minutes before it.
+Future<void> _own(int from, int to, {int bpm = 58}) =>
+    _rows(from + 300, to, 300, {'hr': bpm});
+
+/// Worn from the noon before to [until]: temperature all along and daytime
+/// beats that dip in the small hours, as where the level alone said 1:05.
+Future<void> _worn(int until) async {
+  await _rows(_at(3, 12) + 7, until, 300, {'skin_temp_c': 34.5});
+  final batch = (await LocalDb.instance).batch();
+  for (var t = _at(3, 12) + 11; t < until; t += 300) {
+    final asleep = t > _bed && t < _up;
+    final rr = !asleep ? 740 : t < _at(4, 1) ? 860 : 1040;
+    for (var k = 0; k < 40; k++) {
+      final ms = t * 1000 + k * rr;
+      batch.insert('decoded_rr', {
+        'device_id': _ring, 'device_family': 'oura', 'source': 'oura',
+        'ts_ms': ms ~/ 1000 * 1000, 'rec_ts': ms ~/ 1000,
+        'beat_index': ms % 1000, 'rr_ms': rr + 20 * ((k * 7) % 5 - 2),
+        'rr_ts_ms': ms ~/ 1000 * 1000, 'beat_ts_ms': ms, //
+      });
+    }
+  }
+  await batch.commit(noResult: true);
+}
+
+Future<void> _report(int from, int to) =>
+    LocalDb.putVendorSleepEpochs([VendorEpoch(from, to, 'light')],
+        deviceId: _ring, source: kDeviceBedtimeNightSource);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+
+  setUp(() async {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+    await LocalDb.close();
+    LocalDb.dbName = 'oura_rest_night_test.db';
+    await databaseFactory.deleteDatabase(
+        p.join(await databaseFactory.getDatabasesPath(), LocalDb.dbName));
+    await LocalDb.upsertDevice(id: _ring, adapterId: 'oura', remoteId: 'AA:07');
+    await LocalDb.setCursor(kActiveWearableCursor, _ring);
+    await LocalDb.setCursor(wearableEnabledCursor('oura'), '1');
+  });
+  tearDown(LocalDb.close);
+
+  Future<Map> derive([String day = _day]) async {
+    await DerivationEngine().runDays(_profile, {day}, force: true);
+    return jsonDecode((await LocalDb.dayResult(day))!['payload_json'] as String)
+        as Map;
+  }
+
+  (int, int)? window(Map day) {
+    final w = ((day['sleep'] as Map)['window'] as Map)['value'];
+    return w is Map
+        ? (
+            (w['onset_ms'] as num) ~/ 1000,
+            (w['offset_ms'] as num) ~/ 1000,
+          )
+        : null;
+  }
+
+  test('the morning: the whole night, not its lowest hours, nor the couch',
+      () async {
+    await _worn(_at(4, 10));
+    await _own(_couch, _couchEnd);
+    await _own(_bed, _up);
+    final day = await derive();
+    expect(day['sleep_source'], kDeviceRestNightSource);
+    expect(window(day), (_bed, _up));
+    expect(day.containsKey('hr_sleep_window'), isFalse);
+    expect((day['scalars'] as Map)['tst_min'], isNull);
+    final cells = (await dayCells(_day))!;
+    expect(cells['sleep_window'], containsPair('class', 'device'));
+    expect(cells['sleep_window'], containsPair('value', 585));
+    expect(cells['resting_hr']!['value'], isNotNull);
+  });
+
+  test("the ring's report replaces it, a shorter one too", () async {
+    await _worn(_at(4, 13));
+    await _own(_bed, _up);
+    await derive();
+    await _report(_bed + 600, _up - 600);
+    final day = await derive();
+    expect(day['sleep_source'], kDeviceBedtimeNightSource);
+    expect(window(day), (_bed + 600, _up - 600));
+  });
+
+  test('a night still going is none yet, whatever the ring reported of it',
+      () async {
+    await _worn(_at(4, 2, 30));
+    await _own(_bed, _at(4, 2));
+    await _report(_bed, _at(4, 1, 20));
+    expect((await derive())['sleep_source'], 'none');
+  });
+
+  test('a report of a part of the night does not stand for it', () async {
+    await _worn(_at(4, 13));
+    await _own(_bed, _up);
+    await _report(_bed, _at(4, 2));
+    await _report(_at(4, 2, 30), _up);
+    expect(window(await derive()), (_bed, _up));
+  });
+
+  test('an evening on the couch does not discard a report', () {
+    VendorNight bed(int a, int b) => VendorNight(
+        deviceId: _ring,
+        source: kDeviceBedtimeNightSource,
+        decodedAtSec: b,
+        epochs: [VendorEpoch(a, b, 'light')]);
+    final n = [bed(_couchEnd - 300, _up)];
+    expect(
+        wholeBedtimes(n, [
+          (startSec: _couch - 3600, endSec: _couchEnd),
+          (startSec: _bed, endSec: _up),
+        ]),
+        n);
+  });
+
+  test('no rest long enough, no night; and none guessed', () async {
+    await _worn(_at(4, 10));
+    expect((await derive())['sleep_source'], 'none');
+    await _own(_couch, _couchEnd);
+    expect((await derive())['sleep_source'], 'none');
+  });
+
+  test('a rest running past midnight is the next day\'s', () async {
+    await _worn(_at(4, 10));
+    await _own(_at(3, 20), _up);
+    expect(await ouraNight(_ring, _at(2, 12), _at(4, 0) - 1), isNull);
+    expect((await ouraNight(_ring, _at(3, 12), _at(5, 0) - 1))!.offsetSec, _up);
+  });
+
+  test('a ring that measures all day says nothing by measuring', () async {
+    await _worn(_at(4, 13));
+    await _own(_at(3, 12), _at(4, 13));
+    expect((await ouraRests(_ring, _at(3, 12), _at(5, 0) - 1)).rests, isEmpty);
+  });
+
+  test('a night the previous version guessed is replaced', () async {
+    await _worn(_at(4, 10));
+    await _own(_bed, _up);
+    await LocalDb.putDayResult(
+      dayId: _day,
+      algoVersion: kAlgoVersion - 1,
+      payloadJson: jsonEncode({
+        'date': _day,
+        'device_family': 'oura',
+        'sleep_source': 'auto_fallback',
+        'scalars': {'rhr': 51, 'tst_min': 415},
+      }),
+      windowJson: '{}',
+      rhr: 51,
+      series: const {'rhr': 51, 'tst_min': 415},
+    );
+    expect(window(await derive()), (_bed, _up));
+    expect(
+        await (await LocalDb.instance).query('metric_series',
+            where: "date = ? AND key = 'tst_min' AND value IS NOT NULL",
+            whereArgs: [_day]),
+        isEmpty,
+        reason: 'it was no time asleep');
+  });
+
+  testWidgets('Sleep calls it preliminary', (t) async {
+    late Map<String, dynamic> night;
+    await t.runAsync(() async {
+      await _worn(_at(4, 10));
+      await _own(_bed, _up);
+      await derive();
+      night = await LocalRepositoryImpl(getProfileMap: () => const {})
+          .getDaySleepV2(_day);
+    });
+    t.view.physicalSize = const Size(390, 6000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+        home: SleepDetail(data: SleepData(day: _day, night: night))));
+    await t.pumpAndSettle();
+    expect(find.text('Time in bed'), findsOneWidget);
+    expect(find.text('Preliminary time in bed'), findsOneWidget);
+    expect(find.text('9h 45m'), findsWidgets);
+    expect(find.text('Total sleep'), findsNothing);
+  });
+}

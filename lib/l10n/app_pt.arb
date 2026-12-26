@@ -1840,6 +1840,8 @@
   "sleepDetailTimeInBed": "Tempo na cama",
   "sleepDetailWindowBedtime": "O seu dispositivo registou este tempo na cama",
   "sleepDetailWindowBedtimeBody": "Não indica quando dormiu, por isso o tempo de sono não é mostrado.",
+  "sleepDetailWindowRest": "Tempo na cama provisório",
+  "sleepDetailWindowRestBody": "Obtido a partir de quando o seu dispositivo mediu o seu pulso em repouso. O registo do próprio dispositivo substitui-o quando chegar.",
   "sleepDetailWindowAuto": "Este período foi definido a partir dos sinais",
   "sleepDetailWindowFallbackBody": "A análise de fases não encontrou os limites, então os horários são a melhor estimativa.",
   "sleepDetailWindowSol": "Do início do seu período até adormecer: {band}.",

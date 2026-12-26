@@ -23,7 +23,9 @@
 //     in `vendor_sleep_epoch`, as [kDeviceBedtimeNightSource]) -> the night's
 //     window alone. The figures read inside a night are ours off it; it is no
 //     time asleep, so nothing about sleep itself is. The only night a Ring 5
-//     sends: the Oura app stages it on the phone.
+//     sends: the Oura app stages it on the phone. It comes hours after the
+//     night; until then the stretch the ring kept its own heart rate over
+//     stands in ([ouraRests]). No night is guessed off the heart rate's level.
 //   * its stage minutes, RMSSD and SpO2 (`observation`) -> [kDeviceValueSlot],
 //     served beside ours, never read here.
 // Its steps, motion and raw PPG are banked verbatim in `raw_archive` and not
@@ -225,29 +227,113 @@ Future<Map<String, int>> ouraRecTsMaxByDay(String deviceId) async {
   return out;
 }
 
-/// Our night off the ring's HR alone over `[from, to]`, for a night the
-/// ring staged none of: the HR-led window ([hrLedWindow]) as one epoch of
-/// sleep, unstaged, after the ring's own night and only where that one is
-/// not. Null with no sustained dip.
-Future<VendorNight?> ouraNight(String deviceId, int from, int to) async {
-  final sub = await ouraHr(deviceId, from, to);
-  if (sub.isEmpty) return null;
-  final w = hrLedWindow(sub.tsSec, sub.hr, kHrCadenceSec[kOuraFamily]!);
-  if (w == null) return null;
-  return VendorNight(
-    deviceId: deviceId,
-    source: kHrWindowNightSource,
-    decodedAtSec: w.offsetSec,
-    epochs: [VendorEpoch(w.onsetSec, w.offsetSec, 'light')],
+/// The longest hole between two of the ring's own heart rates inside one rest.
+/// They come every 5 minutes; an evening on the couch ended 16 to 28 min before
+/// the night did begin.
+const int kOuraRestGapSec = 15 * 60;
+
+/// How long after a rest's last heart rate it counts as over. The ring sends
+/// them up to six at a time, so a night still going can look half an hour old.
+const int kOuraRestOverSec = 45 * 60;
+
+/// How long the ring must have been worn in the window WITHOUT sending a heart
+/// rate for its sending one to mean rest.
+const int kOuraSilentWornSec = 3 * 3600;
+
+/// The stretches in `[from, to]` over which the ring kept sending its OWN heart
+/// rate, oldest first, and its newest row's second. A Ring 5 does so only while
+/// its wearer rests: over 8 nights a stretch began 5 min before to 63 min after
+/// the time in bed the ring reported hours later, and ended within 6 min of it.
+///
+/// Empty where that does not hold: a ring that measures around the clock is
+/// never worn for [kOuraSilentWornSec] without a heart rate. A stretch still
+/// going at [to] runs past it, so it is not taken for one that ended there.
+Future<({List<({int startSec, int endSec})> rests, int newestSec})> ouraRests(
+    String deviceId, int from, int to) async {
+  final db = await LocalDb.instance;
+  final args = [deviceId, kOuraFamily, from, to + kOuraRestGapSec];
+  final hr = await db.rawQuery(
+    'SELECT rec_ts FROM decoded_onehz WHERE device_id = ? '
+    'AND device_family = ? AND rec_ts >= ? AND rec_ts <= ? AND hr > 0 '
+    'ORDER BY rec_ts',
+    args,
   );
+  if (hr.isEmpty) return (rests: const <({int startSec, int endSec})>[], newestSec: 0);
+  final c = kHrCadenceSec[kOuraFamily]!;
+  final rests = <({int startSec, int endSec})>[];
+  for (final r in hr) {
+    // Each covers the 5 minutes before its stamp.
+    final t = (r['rec_ts'] as num).toInt();
+    if (rests.isNotEmpty && t - rests.last.endSec <= kOuraRestGapSec) {
+      rests.add((startSec: rests.removeLast().startSec, endSec: t));
+    } else {
+      rests.add((startSec: t - c, endSec: t));
+    }
+  }
+  final worn = <int>{
+    for (final r in await db.rawQuery(
+      'SELECT DISTINCT rec_ts / $c AS s FROM decoded_onehz WHERE device_id = ? '
+      'AND device_family = ? AND rec_ts >= ? AND rec_ts <= ? '
+      'AND skin_temp_c >= 30 AND skin_temp_c <= 42 '
+      'UNION SELECT DISTINCT rec_ts / $c FROM decoded_rr WHERE device_id = ? '
+      'AND device_family = ? AND rec_ts >= ? AND rec_ts <= ?',
+      [...args, ...args],
+    ))
+      (r['s'] as num).toInt() * c,
+  };
+  final silent = worn
+      .where((t) => !rests.any((r) => t + c > r.startSec && t <= r.endSec))
+      .length;
+  if (silent * c < kOuraSilentWornSec) {
+    return (rests: const <({int startSec, int endSec})>[], newestSec: 0);
+  }
+  final newest = await db.rawQuery(
+    'SELECT MAX(t) AS t FROM ('
+    'SELECT MAX(ts_ms) AS t FROM decoded_onehz WHERE device_id = ? '
+    'UNION ALL SELECT MAX(ts_ms) FROM decoded_rr WHERE device_id = ?)',
+    [deviceId, deviceId],
+  );
+  return (
+    rests: rests,
+    newestSec: ((newest.first['t'] as num?) ?? 0) ~/ 1000,
+  );
+}
+
+/// The ring's night over `[from, to]` (a day's search window) off [ouraRests],
+/// for one it neither staged nor reported yet: the longest that is over and
+/// ended on the day, as one epoch without stages. Null when there is none of a
+/// night's length.
+Future<VendorNight?> ouraNight(String deviceId, int from, int to) async {
+  final (:rests, :newestSec) = await ouraRests(deviceId, from, to);
+  final day = dayLabelOf(DateTime.fromMillisecondsSinceEpoch(to * 1000));
+  ({int startSec, int endSec})? best;
+  for (final r in rests) {
+    if (r.endSec > to ||
+        newestSec - r.endSec < kOuraRestOverSec ||
+        r.endSec - r.startSec < kVendorNightMinSec ||
+        dayLabelOf(DateTime.fromMillisecondsSinceEpoch(r.endSec * 1000)) != day) {
+      continue;
+    }
+    if (best == null ||
+        r.endSec - r.startSec > best.endSec - best.startSec) {
+      best = r;
+    }
+  }
+  return best == null
+      ? null
+      : VendorNight(
+          deviceId: deviceId,
+          source: kDeviceRestNightSource,
+          decodedAtSec: newestSec,
+          epochs: [VendorEpoch(best.startSec, best.endSec, 'light')],
+        );
 }
 
 /// Oura's column of the metric x device table (PLAN §3b, §8), as served.
 final Map<String, Cell> kOuraColumn = {
-  // Ours is the HR-led window off its 5-minute HR ([ouraHr], in bed); the ring's is
-  // the night it staged, or the time in bed it reported.
+  // The ring's own: the night it staged, the time in bed it reported, or the
+  // stretch it measured its wearer at rest.
   'sleep_window': Cell(
-    ours: (d, _) => at(d, ['hr_sleep_window', 'in_bed_min']),
     device: 'in_bed_min',
     reason: Why.noNight,
   ),

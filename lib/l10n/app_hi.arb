@@ -1832,6 +1832,8 @@
   "sleepDetailTimeInBed": "बिस्तर पर बिताया समय",
   "sleepDetailWindowBedtime": "बिस्तर पर बिताया यह समय आपके डिवाइस ने बताया",
   "sleepDetailWindowBedtimeBody": "डिवाइस यह नहीं बताता कि आप कब सोए थे, इसलिए नींद की अवधि नहीं दिखाई जाती।",
+  "sleepDetailWindowRest": "बिस्तर पर बिताया अस्थायी समय",
+  "sleepDetailWindowRestBody": "यह इससे निकाला गया है कि आपके डिवाइस ने आराम के समय आपकी धड़कन कब मापी। डिवाइस का अपना रिकॉर्ड आने पर वह इसकी जगह लेगा।",
   "sleepDetailWindowAuto": "यह समय-सीमा संकेतों से तय की गई है",
   "sleepDetailWindowFallbackBody": "विश्लेषण सीमाओं को नहीं ढूंढ पाया, इसलिए ये समय एक अनुमान हैं।",
   "sleepDetailWindowSol": "आपकी समय-सीमा की शुरुआत से सोने तक: {band}।",

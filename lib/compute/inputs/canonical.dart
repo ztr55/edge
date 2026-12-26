@@ -641,7 +641,8 @@ Substrate _withStrapBeats(Substrate sub, List<Map<String, Object?>> beats) {
 /// Our own night off the active wearable over `[from, to]`, for a day the
 /// primary band left empty and the device staged none: staged off a ring
 /// whose records carry more than HR ([ultrahumanNight]); unstaged, the window
-/// alone, off a Colmi's or an Oura's HR ([colmiNight], [ouraNight]), which
+/// alone, off a Colmi's HR ([colmiNight]) or when an Oura measured
+/// ([ouraNight]), which
 /// comes after the ring's own night and stands only where that one does not. Null otherwise, which is
 /// every WHOOP-only install.
 Future<VendorNight?> wearableNight(int from, int to) async =>
@@ -832,12 +833,13 @@ Future<Map<String, Object?>?> sparseHrNight(
 ) async {
   final family = day.deviceFamily;
   final c = ana.calibrationFor(kHrCadenceSec, family);
-  if (c == null || day.deviceIds.length != 1) return null;
-  final id = day.deviceIds.single;
-  final from = dayStart - kNocturnalSearchLookbackSec;
-  final sub = family == kOuraFamily
-      ? await ouraHr(id, from, dayEnd - 1)
-      : await sparseHrSubstrate(family!, id, from, dayEnd - 1);
+  // Never off an Oura's: it tells its nights itself ([ouraNight]), and the dip
+  // in its heart rate marked 1:05 to 8:00 of a night from 22:30 to 8:15.
+  if (c == null || family == kOuraFamily || day.deviceIds.length != 1) {
+    return null;
+  }
+  final sub = await sparseHrSubstrate(family!, day.deviceIds.single,
+      dayStart - kNocturnalSearchLookbackSec, dayEnd - 1);
   if (sub.isEmpty) return null;
   final w = hrLedWindow(sub.tsSec, sub.hr, c,
       maxGapSec: family == kPebbleFamily ? kPebbleHrMaxGapSec : 5 * 60);
@@ -1435,7 +1437,8 @@ Future<Map<String, Map<String, Object?>>?> dayCells(String date) async {
   // value, not ours.
   final inBed = nightInBedMin(day);
   if ((day['sleep_source'] == 'vendor_staged' ||
-          day['sleep_source'] == kDeviceBedtimeNightSource) &&
+          day['sleep_source'] == kDeviceBedtimeNightSource ||
+          day['sleep_source'] == kDeviceRestNightSource) &&
       inBed != null) {
     deviceValues['in_bed_min'] = inBed;
   }
