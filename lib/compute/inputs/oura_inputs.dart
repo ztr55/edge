@@ -24,18 +24,23 @@
 //     window alone. The figures read inside a night are ours off it; it is no
 //     time asleep, so nothing about sleep itself is. The only night a Ring 5
 //     sends: the Oura app stages it on the phone. It comes hours after the
-//     night; until then the stretch the ring kept its own heart rate over
-//     stands in ([ouraRests]). No night is guessed off the heart rate's level.
+//     night unless a sync asks for it, and one asked for before the night was
+//     over ends there and is passed over; until then the stretch the ring kept
+//     its own heart rate over stands in ([ouraRests]). No night is guessed off
+//     the heart rate's level.
 //   * its stage minutes, RMSSD and SpO2 (`observation`) -> [kDeviceValueSlot],
 //     served beside ours, never read here.
 // Its steps, motion and raw PPG are banked verbatim in `raw_archive` and not
 // decoded, so the rows resting on them are unavailable with [Why.notDecoded].
 // None of it has met a real ring (rule R6): the flag stays off by default.
 
+import 'dart:math' as math;
+
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import '../../data/day_label.dart';
 import '../../data/db.dart';
+import '../../sync/wearable_sync.dart' show wearableSyncedCursor;
 import '../substrate.dart';
 import 'canonical.dart';
 import '../vendor_sleep.dart';
@@ -240,6 +245,23 @@ const int kOuraRestOverSec = 45 * 60;
 /// rate for its sending one to mean rest.
 const int kOuraSilentWornSec = 3 * 3600;
 
+/// The newest second [deviceId] was read to: its last row, or its last complete
+/// sync when it had nothing newer to send (the ring was taken off).
+Future<int> ouraEdgeSec(String deviceId) async => math.max(
+      await _newestRowSec(deviceId),
+      await LocalDb.getCursorInt(wearableSyncedCursor(kOuraFamily)) ?? 0,
+    );
+
+Future<int> _newestRowSec(String deviceId) async {
+  final newest = await (await LocalDb.instance).rawQuery(
+    'SELECT MAX(t) AS t FROM ('
+    'SELECT MAX(ts_ms) AS t FROM decoded_onehz WHERE device_id = ? '
+    'UNION ALL SELECT MAX(ts_ms) FROM decoded_rr WHERE device_id = ?)',
+    [deviceId, deviceId],
+  );
+  return ((newest.first['t'] as num?) ?? 0) ~/ 1000;
+}
+
 /// The stretches in `[from, to]` over which the ring kept sending its OWN heart
 /// rate, oldest first, and its newest row's second. A Ring 5 does so only while
 /// its wearer rests: a stretch can begin well after the time in bed the ring reports
@@ -287,16 +309,7 @@ Future<({List<({int startSec, int endSec})> rests, int newestSec})> ouraRests(
   if (silent * c < kOuraSilentWornSec) {
     return (rests: const <({int startSec, int endSec})>[], newestSec: 0);
   }
-  final newest = await db.rawQuery(
-    'SELECT MAX(t) AS t FROM ('
-    'SELECT MAX(ts_ms) AS t FROM decoded_onehz WHERE device_id = ? '
-    'UNION ALL SELECT MAX(ts_ms) FROM decoded_rr WHERE device_id = ?)',
-    [deviceId, deviceId],
-  );
-  return (
-    rests: rests,
-    newestSec: ((newest.first['t'] as num?) ?? 0) ~/ 1000,
-  );
+  return (rests: rests, newestSec: await _newestRowSec(deviceId));
 }
 
 /// The ring's night over `[from, to]` (a day's search window) off [ouraRests],

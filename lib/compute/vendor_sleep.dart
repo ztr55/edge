@@ -70,16 +70,25 @@ const String kDeviceRestNightSource = 'device_rest';
 /// checked on an Oura Ring 5; the report may well be the longer one.
 const int kBedtimeCutShortSec = 30 * 60;
 
-/// [nights] less every reported time in bed that one of [rests] shows to be a
-/// part of a night: it overlaps the stretch and leaves out more than
-/// [kBedtimeCutShortSec] of its start or end, as when a device closes its report
-/// in the middle of the night, or splits it. Only a stretch as long as a night
-/// says so: a rest in the evening may run into one.
+/// How far what we hold must run past the end of a reported time in bed for that
+/// to be its end. Asked in the middle of a night, a Ring 5 reports it up to that
+/// very second.
+const int kBedtimeOpenSec = 15 * 60;
+
+/// [nights] less every reported time in bed that is a part of a night.
+///
+/// One that ends within [kBedtimeOpenSec] of [edgeSec], the newest second the
+/// device was read to, may still be going. One that a stretch of [rests]
+/// overlaps and that leaves out more than [kBedtimeCutShortSec] of its start or
+/// end was closed in the middle of the night, or split. Only a stretch as long
+/// as a night says so: a rest in the evening may run into one.
 List<VendorNight> wholeBedtimes(
-        List<VendorNight> nights, List<({int startSec, int endSec})> rests) =>
+        List<VendorNight> nights, List<({int startSec, int endSec})> rests,
+        {required int edgeSec}) =>
     [
       for (final n in nights)
         if (n.source != kDeviceBedtimeNightSource ||
+            edgeSec - n.offsetSec >= kBedtimeOpenSec &&
             !rests.any((r) =>
                 r.endSec - r.startSec >= kVendorNightMinSec &&
                 r.startSec < n.offsetSec &&

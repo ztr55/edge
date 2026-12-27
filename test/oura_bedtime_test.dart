@@ -18,6 +18,7 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/health/health_sleep_session.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart' show inBedMinOf;
+import 'package:openstrap_edge/sync/wearable_sync.dart' show wearableSyncedCursor;
 import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
 import 'package:openstrap_protocol/openstrap_protocol.dart';
 import 'package:path/path.dart' as p;
@@ -103,6 +104,8 @@ void main() {
     await LocalDb.upsertDevice(id: _ring, adapterId: 'oura', remoteId: 'AA:07');
     await LocalDb.setCursor(kActiveWearableCursor, _ring);
     await LocalDb.setCursor(wearableEnabledCursor('oura'), '1');
+    // The sync that brought the record, hours after the night (kBedtimeOpenSec).
+    await LocalDb.setCursor(wearableSyncedCursor('oura'), '${_up + 4 * 3600}');
   });
   tearDown(LocalDb.close);
 

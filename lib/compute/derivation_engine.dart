@@ -74,7 +74,7 @@ import 'inputs/garmin_inputs.dart'
         kWearableFamilies,
         methodFamily;
 import 'inputs/oura_inputs.dart'
-    show kOuraFamily, ouraRests, ouraStrapOwnsNight;
+    show kOuraFamily, ouraEdgeSec, ouraRests, ouraStrapOwnsNight;
 import 'inputs/ultrahuman_inputs.dart' show ultrahumanDayBlock;
 import 'hr_max.dart'
     show
@@ -2077,7 +2077,13 @@ import 'vendor_sleep.dart';
 // kDeviceRestNightSource), and a report that covers only part of that stretch is
 // passed over (wholeBedtimes). Nights stored by 149 and 150 off the level are
 // replaced or withdrawn. Days of other devices do not move.
-const int kAlgoVersion = 151;
+// 151 → 152: a time in bed an Oura ring reports is the night only once the ring was
+// read 15 min past its end (vendor_sleep.dart kBedtimeOpenSec, oura_inputs.dart
+// ouraEdgeSec). A sync in the middle of a night makes the ring report it up to that
+// second, and 151 showed that part as the whole night. The recovery
+// score off a preliminary night (kDeviceRestNightSource) is no longer pinned for the
+// day. Days of other devices do not move.
+const int kAlgoVersion = 152;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -5352,7 +5358,8 @@ class DerivationEngine {
       final active = await activeWearable();
       if (active != null && active.$2 == kOuraFamily) {
         vendorNights = wholeBedtimes(vendorNights,
-            (await ouraRests(active.$1, range.$1, range.$2)).rests);
+            (await ouraRests(active.$1, range.$1, range.$2)).rests,
+            edgeSec: await ouraEdgeSec(active.$1));
       }
     }
     final ownNight = !wearableDay
@@ -8706,6 +8713,9 @@ class DerivationEngine {
     if (day.date != todayLabel()) return;
     final hasSleep = day.sleepOffsetSec > day.sleepOnsetSec;
     if (!hasSleep) return;
+    // The device's own report will replace this night, by less than
+    // [kPinWakeToleranceSec] at its end, so a pin would hold the old score.
+    if (day.sleepSource == kDeviceRestNightSource) return;
     final overnightComplete = overnightSettled(
       sleepOffsetSec: day.sleepOffsetSec,
       dataEdgeSec: dataNowSec,

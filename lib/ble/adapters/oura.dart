@@ -165,8 +165,9 @@ class OuraAdapter extends BandAdapter {
   /// once; a ring that refuses or does not answer is drained all the same. While
   /// it reports the analysis running, the drain waits for it as it always did.
   ///
-  /// What it does to a night still going is not known. A report closed too early
-  /// is passed over by its reader (`wholeBedtimes`).
+  /// Of a night still going a Ring 5 reports the time up to now, and the whole of
+  /// it when asked again later. The early one is passed over by its reader
+  /// (`wholeBedtimes`).
   final bool sleepAnalysis;
 
   /// `capability id -> version` as the ring reported them this session, or
