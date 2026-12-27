@@ -300,7 +300,9 @@ dependencies:
       # decodeBedtimePeriod (the Oura time in bed record). An addition.
       # REPIN: ztr55/protocol oura/ring5 @ 26df179, one commit on top:
       # ouraCmdCheckSleepAnalysis and its answer. An addition.
-      ref: 26df17900ad0db041d715048b14564d84e507325
+      # REPIN: ztr55/protocol oura/ring5 @ b94caa4, one commit on top:
+      # firmware, battery, model, size and feature status. An addition.
+      ref: b94caa4d9cc328a571585e404f53948ce8d20c7b
   openstrap_analytics:
     git:
       url: https://github.com/ztr55/analytics.git

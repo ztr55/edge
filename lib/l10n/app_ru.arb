@@ -385,6 +385,23 @@
   "devicesSupport": "Поддержка",
   "devicesSensorExperimentalSub": "Данные декодируются по протоколу, но не проверены на реальном устройстве — ни у кого из участников проекта его нет.",
   "devicesWhatItDoes": "Возможности",
+  "ringInfoModel": "Модель",
+  "ringInfoSize": "Размер {size}",
+  "@ringInfoSize": {
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "ringFeaturesTitle": "Что измеряет кольцо",
+  "ringFeaturesNote": "Так кольцо сообщило при последней синхронизации. Приложение только читает эти данные и ничего не меняет.",
+  "ringFeatureDaytimeHr": "Пульс днём",
+  "ringFeatureExerciseHr": "Пульс на тренировке",
+  "ringFeatureSteps": "Подробные шаги",
+  "ringModeAutomatic": "Автоматически",
+  "ringModeRequested": "По запросу",
+  "ringModeLive": "При подключении",
   "devicesLastData": "Последние данные",
   "devicesNothingBankedYet": "Пока нет сохранённых данных",
   "devicesSyncNow": "Синхронизировать",

@@ -945,6 +945,16 @@
   "@devicesWhatItDoes": {
     "description": "Row title."
   },
+  "ringInfoModel": "รุ่น",
+  "ringInfoSize": "ขนาด {size}",
+  "ringFeaturesTitle": "สิ่งที่แหวนวัด",
+  "ringFeaturesNote": "ตามที่แหวนรายงานในการซิงค์ครั้งล่าสุด แอปนี้อ่านอย่างเดียวและไม่เปลี่ยนแปลงอะไร",
+  "ringFeatureDaytimeHr": "ชีพจรระหว่างวัน",
+  "ringFeatureExerciseHr": "ชีพจรขณะออกกำลังกาย",
+  "ringFeatureSteps": "จำนวนก้าวแบบละเอียด",
+  "ringModeAutomatic": "อัตโนมัติ",
+  "ringModeRequested": "เมื่อร้องขอ",
+  "ringModeLive": "ขณะเชื่อมต่อ",
   "devicesLastData": "ข้อมูลล่าสุด",
   "devicesTimeUnknown": "ไม่ทราบเวลา",
   "devicesClockNotSetSub": "สายรัดบันทึกข้อมูลแล้ว แต่ยังไม่ได้ตั้งนาฬิกา",

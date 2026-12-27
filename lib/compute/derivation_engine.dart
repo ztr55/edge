@@ -2420,7 +2420,10 @@ const String kAnalyticsPin = '17fc3d07ca92f9ea137b617b396a2822738c437f';
 // REPIN @ 26df179: ztr55/protocol oura/ring5 (fork), one commit on top
 // of ac9fe48: the sleep analysis request. NO kAlgoVersion bump: nothing decoded
 // changes, and a report that arrives sooner reads as one that arrived later.
-const String kProtocolPin = '26df17900ad0db041d715048b14564d84e507325';
+// REPIN @ b94caa4: ztr55/protocol oura/ring5 (fork), one commit on top of
+// 26df179: questions about the ring itself. NO kAlgoVersion bump: nothing derived
+// reads the answers.
+const String kProtocolPin = 'b94caa4d9cc328a571585e404f53948ce8d20c7b';
 
 // Fold idempotency, the minimum-nights warm-up, and legacy-payload handling
 // all live in SleepProfilePolicy (pure, unit-tested) — see

@@ -63,7 +63,7 @@
 // path writes nothing but the auth exchange.
 
 import 'dart:async';
-import 'dart:convert' show base64;
+import 'dart:convert' show base64, jsonDecode, jsonEncode;
 import 'dart:math' show Random;
 
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
@@ -134,6 +134,22 @@ String _cursorItem(String deviceId) => 'oura_cursor_ds:$deviceId';
 /// ring understands; this only bounds how long asking may cost.
 const Duration kOuraCapabilityTimeout = Duration(seconds: 3);
 String _anchorItem(String deviceId) => 'oura_anchor:$deviceId';
+
+/// What the ring last said about itself, as JSON (`OuraAdapter.ringInfo`), so
+/// its page can show it before the next sync.
+String _infoItem(String deviceId) => 'oura_info:$deviceId';
+
+/// The ring's own answers, stored by its last sync that got any: `firmware`,
+/// `battery`, `hardware`, `size`, `features` (`{'<capability id>': mode}`), and
+/// `at`, the Unix second of that sync. Null when there are none.
+Future<Map<String, dynamic>?> ouraRingInfo(String deviceId) async {
+  try {
+    final d = jsonDecode(await LocalDb.getCursor(_infoItem(deviceId)) ?? '');
+    return d is Map ? d.cast<String, dynamic>() : null;
+  } on FormatException {
+    return null;
+  }
+}
 
 /// FIRST-UNLOCK, not the plugin's default WHEN-UNLOCKED — the same choice, for
 /// the same reason, that `CoachConfig` documents at length. This app is
@@ -644,7 +660,8 @@ class OuraLink {
               cursor: freshCursor,
               capabilityTimeout: kOuraCapabilityTimeout,
               extendedSync: true,
-              sleepAnalysis: true);
+              sleepAnalysis: true,
+              ringInfo: true);
         } finally {
           // Drop the link and DISCONNECT before the slot is released. Also
           // covers the EARLY returns above (adapter off, no characteristics),
@@ -697,6 +714,7 @@ class OuraLink {
     Duration? capabilityTimeout,
     bool extendedSync = false,
     bool sleepAnalysis = false,
+    bool ringInfo = false,
   }) async {
     _drainOk = false;
     _cursorWriteFailed = false;
@@ -717,6 +735,7 @@ class OuraLink {
         capabilityTimeout: capabilityTimeout,
         extendedSync: extendedSync,
         sleepAnalysis: sleepAnalysis,
+        ringInfo: ringInfo,
       ),
     );
     _host = host;
@@ -767,6 +786,7 @@ class OuraLink {
     Duration? capabilityTimeout,
     bool extendedSync = false,
     bool sleepAnalysis = false,
+    bool ringInfo = false,
   }) async {
     var sessionThrew = false;
     try {
@@ -778,7 +798,8 @@ class OuraLink {
           confirmTimeout: confirmTimeout,
           capabilityTimeout: capabilityTimeout,
           extendedSync: extendedSync,
-          sleepAnalysis: sleepAnalysis);
+          sleepAnalysis: sleepAnalysis,
+          ringInfo: ringInfo);
     } catch (_) {
       sessionThrew = true;
       rethrow;
@@ -1019,6 +1040,20 @@ class OuraLink {
         if (value is int) _batteryPct = value;
       case 'battery_mv':
         if (value is int) _batteryMv = value;
+      case 'oura_info':
+        // Chained with the bookmark so teardown waits for it, but a failure here
+        // is no failed sync.
+        final deviceId = _deviceId;
+        if (value is! Map || deviceId == null) break;
+        final gen = _resetGen;
+        _cursorWrites = _cursorWrites.then((_) async {
+          final old = await ouraRingInfo(deviceId);
+          if (ResetGate.changedSince(gen)) return;
+          await LocalDb.setCursor(_infoItem(deviceId),
+              jsonEncode({...?old, ...value, 'at': _now()}));
+        }).catchError((Object e) {
+          debugPrint('[oura] ring info not saved: $e');
+        });
       default:
         debugPrint('[oura] $key = $value');
     }
@@ -1257,6 +1292,7 @@ class OuraLink {
       key: key,
       cursor: cursor,
       capabilityTimeout: capabilityTimeout,
+      ringInfo: capabilityTimeout != null,
       replyTimeout: timeouts,
       firstFrameTimeout: timeouts,
       // the confirm wait covers the host's durable commit, not ring silence:

@@ -1795,6 +1795,91 @@ void main() {
         isTrue);
   });
 
+  /// What a Ring 5 answers about itself. The firmware reply is a real one
+  /// (open_oura docs/ring-5-observations.md, with a dummy MAC).
+  List<List<int>> aboutItself(List<int> v) => switch (v) {
+        [0x08, ...] => [_hex('0912020100020103010001090329665544332211')],
+        [0x0c, ...] => [_hex('0d06390000ffffff')],
+        [0x18, 0x03, 0x18, ...] => [
+            _hex('191100434f525f303500000000000000000000')
+          ],
+        [0x18, 0x03, 0x28, ...] => [_hex('190a00010000000a00000004')],
+        [0x2f, 0x02, 0x20, final id] => [
+            _frame(0x2f, [0x21, id, id == kOuraFeatSpo2 ? 0 : 1, 0, 0, 0])
+          ],
+        _ => const [],
+      };
+
+  OuraAdapter infoAdapter() => OuraAdapter(
+        key: _kKey,
+        confirmTimeout: _kFast,
+        replyTimeout: _kFast,
+        firstFrameTimeout: const Duration(milliseconds: 200),
+        capabilityTimeout: const Duration(milliseconds: 100),
+        ringInfo: true,
+      );
+
+  Object? note(List<BandEvent> events, String key) =>
+      events.whereType<BandNote>().where((n) => n.key == key).lastOrNull?.value;
+
+  test('the ring is asked about itself, with questions only, before the '
+      'history; an old level in it does not replace the live one', () async {
+    final (events, link) = await driveTimed(infoAdapter(), (v) {
+      final own = aboutItself(v);
+      return own.isNotEmpty
+          ? own
+          : answering(v, batch: [
+              _event(kOuraEvtDebugData, 100, _hex('2456c80f00')),
+              _summary(1, 512),
+            ]);
+    });
+    expect(note(events, 'firmware'), '2.1.3');
+    expect(note(events, 'battery'), 57, reason: 'the history says 86');
+    expect(note(events, 'oura_info'), {
+      'firmware': '2.1.3',
+      'battery': 57,
+      'hardware': 'COR_05',
+      'size': 10,
+      // Only features in the capability list.
+      'features': {'2': 1, '3': 1, '4': 0, '8': 1, '11': 1, '13': 1},
+    });
+    expect(note(events, 'oura_drain_ok'), isNull);
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+    final sent = [for (final w in link.writes) w.$2];
+    expect(sent.indexWhere((w) => w.first == 0x18),
+        lessThan(sent.indexWhere((w) => w.first == 0x10)));
+    // 0x22, 0x26 and 0x29 would set a feature.
+    expect(
+        sent.where((w) =>
+            w.first == 0x2f && const [0x22, 0x26, 0x29].contains(w[2])),
+        isEmpty);
+  });
+
+  test('a ring that says nothing about itself is asked once and still drains',
+      () async {
+    final (events, link) = await driveTimed(infoAdapter(), (v) => answering(v));
+    expect(note(events, 'oura_info'), isNull);
+    expect(
+        link.writes
+            .where((w) => aboutItself(w.$2).isNotEmpty)
+            .map((w) => w.$2),
+        [ouraCmdGetFirmware()]);
+    expect(events.whereType<BandNote>().any((n) => n.key == 'oura_drain_ok'),
+        isTrue);
+  });
+
+  test('a refused question is skipped, not taken for silence', () async {
+    final (events, _) = await driveTimed(infoAdapter(), (v) {
+      if (v.first == 0x0c) return [_frame(0x30, [0x0c])];
+      if (v.first == 0x18 && v[2] == 0x18) return [_frame(0x19, [1])];
+      final own = aboutItself(v);
+      return own.isNotEmpty ? own : answering(v);
+    });
+    final info = note(events, 'oura_info')! as Map;
+    expect(info.keys, ['firmware', 'features', 'size']);
+  });
+
   test('a ring that does not answer the capability question still drains',
       () async {
     final adapter = capAdapter();

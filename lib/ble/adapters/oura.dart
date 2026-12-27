@@ -170,6 +170,16 @@ class OuraAdapter extends BandAdapter {
   /// (`wholeBedtimes`).
   final bool sleepAnalysis;
 
+  /// Ask the ring about itself before the drain: firmware, battery level now,
+  /// model, size, and the mode of each measuring feature. Questions only, no
+  /// setting is touched. Needs [capabilityTimeout], which bounds each answer; the
+  /// first one that does not come ends the questions, never the sync.
+  final bool ringInfo;
+
+  /// The battery level was read live this session, so the older levels in the
+  /// history must not replace it.
+  bool _liveBattery = false;
+
   /// `capability id -> version` as the ring reported them this session, or
   /// null when they were not asked for or not answered.
   Map<int, int>? get capabilities => _capabilities;
@@ -190,6 +200,7 @@ class OuraAdapter extends BandAdapter {
     this.bundling,
     this.extendedSync = false,
     this.sleepAnalysis = false,
+    this.ringInfo = false,
   })  : nowSeconds = nowSeconds ??
             (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
         tzHalfHours = tzHalfHours ??
@@ -397,6 +408,15 @@ class OuraAdapter extends BandAdapter {
           if (want != null && caps.containsKey(kOuraCapBundling)) {
             await _setBundling(link, inbox, want, capTimeout);
           }
+        }
+        if (ringInfo) {
+          final info = await _readRingInfo(link, inbox, capTimeout);
+          if (info['firmware'] case final String v) yield BandNote('firmware', v);
+          if (info['battery'] case final int v) {
+            _liveBattery = true;
+            yield BandNote('battery', v);
+          }
+          if (info.isNotEmpty) yield BandNote('oura_info', info);
         }
       }
 
@@ -747,6 +767,63 @@ class OuraAdapter extends BandAdapter {
     return caps;
   }
 
+  /// The answers to [ringInfo]: `firmware`, `battery`, `hardware`, `size` and
+  /// `features` (`{'<capability id>': mode}`), each only when the ring gave it.
+  /// The serial number and the MAC address are not asked for or kept.
+  Future<Map<String, Object>> _readRingInfo(
+      BandLink link, _Inbox inbox, Duration timeout) async {
+    final info = <String, Object>{};
+    var answering = true;
+    Future<T?> ask<T>(List<int> cmd, T? Function(OuraFrame) read) async {
+      if (!answering) return null;
+      final reply = !await link.write(kOuraCommandChar, cmd)
+          ? null
+          : await inbox.firstWhere(
+              (f) =>
+                  read(f) != null ||
+                  f.tag == cmd.first + 1 || // a refusal under the reply's tag
+                  ouraIsUnsupported(f, cmd.first) ||
+                  ouraIsAuthRequired(f),
+              timeout);
+      if (reply == null) {
+        answering = false;
+        link.log('oura: no answer about the ring itself; asking no further.');
+        return null;
+      }
+      return read(reply);
+    }
+
+    if (await ask(ouraCmdGetFirmware(), ouraFirmwareVersion) case final v?) {
+      info['firmware'] = v;
+    }
+    if (await ask(ouraCmdGetBattery(), ouraBatteryLevel) case final v?) {
+      info['battery'] = v;
+    }
+    final features = <String, int>{};
+    for (final id in const [
+      kOuraFeatDaytimeHr, kOuraFeatExerciseHr, kOuraFeatSpo2, //
+      kOuraFeatRestingHr, kOuraFeatRealSteps, kOuraFeatPpgSampler,
+    ]) {
+      if (_capabilities?.containsKey(id) != true) continue;
+      final s = await ask(ouraCmdGetFeatureStatus(id), (f) {
+        final s = parseOuraFeatureStatus(f);
+        return s?.feature == id ? s : null;
+      });
+      if (s == null) continue;
+      features['$id'] = s.mode;
+      link.log('oura: feature 0x${id.toRadixString(16).padLeft(2, '0')}: '
+          'mode ${s.mode}, status ${s.status}, state ${s.state}, ${s.last}.');
+    }
+    if (features.isNotEmpty) info['features'] = features;
+    if (await ask(ouraCmdGetHardwareId(), ouraProductInfo) case final v?) {
+      if (ouraHardwareId(v) case final id?) info['hardware'] = id;
+    }
+    if (await ask(ouraCmdGetProductCode(), ouraProductInfo) case final v?) {
+      if (ouraRingSize(v) case final size?) info['size'] = size;
+    }
+    return info;
+  }
+
   /// Ask for bundling on or off and log the ring's answer. Nothing depends
   /// on the answer: packed notifications are read either way.
   Future<void> _setBundling(
@@ -1017,7 +1094,9 @@ class OuraAdapter extends BandAdapter {
           final d = decodeDebugData(e.body);
           if (d == null) break;
           if (d.text != null) link.log('oura fw: ${d.text}');
-          if (d.batteryPct != null) yield BandNote('battery', d.batteryPct);
+          if (d.batteryPct != null && !_liveBattery) {
+            yield BandNote('battery', d.batteryPct);
+          }
           if (d.batteryMv != null) yield BandNote('battery_mv', d.batteryMv);
         case kOuraEvtHrv:
           // One pair per 5-minute window, the last ending as the event is

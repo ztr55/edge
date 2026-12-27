@@ -42,6 +42,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart'
     show BluetoothDevice;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:openstrap_protocol/openstrap_protocol.dart' as proto;
 import 'package:provider/provider.dart';
 
 import '../../ble/adapters/_registry.dart'
@@ -73,7 +74,7 @@ import '../../ble/hrs_link.dart' show HrsLink;
 import '../../ble/miband_link.dart'
     show MiBand234Link, MiBand234SyncFailure, pairMiBand234;
 import '../../ble/oura_link.dart'
-    show OuraLink, OuraSyncCategory, pairOuraRing;
+    show OuraLink, OuraSyncCategory, ouraRingInfo, pairOuraRing;
 import '../../ble/pebble_link.dart' show PebbleLink;
 import '../../ble/polar_loop_link.dart' show PolarLoopLink;
 import '../../ble/polar_pmd_link.dart' show PolarPmdLink;
@@ -2173,6 +2174,7 @@ class _DeviceDetailState extends State<DeviceDetail> {
   @override
   void initState() {
     super.initState();
+    _loadRingInfo();
     if (!widget.s.isBand) return;
     _liveHrOwner = context.read<AppState>()..retainLiveHrView();
     LocalDb.batteryHealth().then((h) {
@@ -2192,6 +2194,20 @@ class _DeviceDetailState extends State<DeviceDetail> {
   void dispose() {
     _liveHrOwner?.releaseLiveHrView();
     super.dispose();
+  }
+
+  /// What an Oura ring last said about itself ([ouraRingInfo]).
+  Map<String, dynamic>? _ringInfo;
+
+  Future<void> _loadRingInfo() async {
+    final id = widget.s.deviceId;
+    if (id == null || widget.s.family != kOura.id) return;
+    try {
+      final info = await ouraRingInfo(id);
+      if (mounted) setState(() => _ringInfo = info);
+    } catch (_) {
+      // The rows it fills are left out.
+    }
   }
 
   Future<void> _loadForecast() async {
@@ -2241,6 +2257,7 @@ class _DeviceDetailState extends State<DeviceDetail> {
               sensors.any((row) => row['id'] == s.deviceId)
           ? SensorFirmware.reports
           : null,
+      ringInfo: _ringInfo,
       status: app != null && !_hasReplacementLink(app)
           ? app.engine.bandStatus
           : null,
@@ -2279,7 +2296,10 @@ class _DeviceDetailState extends State<DeviceDetail> {
       // which a sensor has — pointing this at it would have unpaired the
       // WHOOP from a chest strap's page.
       onSync: switch (s.family) {
-        'oura' => () => _syncRing(c, s.family),
+        'oura' => () async {
+            await _syncRing(c, s.family);
+            await _loadRingInfo();
+          },
         'coros' => () => _syncCorosWatch(c),
         'garmin' => () => _syncGarminWatch(c),
         'ultrahuman' => () => _syncUltrahumanRing(c),
@@ -2749,6 +2769,9 @@ class DeviceDetailView extends StatelessWidget {
 
   final ValueListenable<Map<String, String>>? sensorFirmwareReports;
 
+  /// `ouraRingInfo`: null on every other device and until it loads.
+  final Map<String, dynamic>? ringInfo;
+
   const DeviceDetailView(this.s,
       {super.key,
       this.onFind,
@@ -2763,7 +2786,8 @@ class DeviceDetailView extends StatelessWidget {
       this.onWearing,
       this.health,
       this.forecast,
-      this.sensorFirmwareReports});
+      this.sensorFirmwareReports,
+      this.ringInfo});
 
   Widget _firmwareRow(AppLocalizations? l, String? version) => SetRow(
         LucideIcons.cpu,
@@ -2774,6 +2798,71 @@ class DeviceDetailView extends StatelessWidget {
         value: version ?? l?.bandFirmwareUnavailable ?? 'Unavailable',
         chevron: false,
       );
+
+  /// The ring's model, with its size.
+  Widget? _ringModelRow(AppLocalizations? l) {
+    final hardware = ringInfo?['hardware'];
+    if (hardware is! String) return null;
+    final generation = proto.ouraGeneration(hardware);
+    final size = ringInfo?['size'];
+    return SetRow(LucideIcons.circleDot, C.purple,
+        l?.ringInfoModel ?? 'Model',
+        value: generation == null ? hardware : 'Oura Ring $generation',
+        sub: size is int ? (l?.ringInfoSize(size) ?? 'Size $size') : '',
+        chevron: false);
+  }
+
+  /// Whether each of the ring's measuring features is switched on. Only the
+  /// ones it answered for.
+  Widget? _ringFeatures(P p, AppLocalizations? l) {
+    final modes = ringInfo?['features'];
+    if (modes is! Map) return null;
+    String mode(Object? m) => switch (m) {
+          proto.kOuraFeatureOff => l?.stateOff ?? 'Off',
+          proto.kOuraFeatureAutomatic => l?.ringModeAutomatic ?? 'Automatic',
+          proto.kOuraFeatureRequested => l?.ringModeRequested ?? 'On request',
+          proto.kOuraFeatureLive => l?.ringModeLive ?? 'While connected',
+          _ => l?.devicesWornUnknown ?? 'Unknown',
+        };
+    final rows = [
+      for (final (id, icon, color, label) in [
+        (proto.kOuraFeatDaytimeHr, LucideIcons.heartPulse, C.red,
+            l?.ringFeatureDaytimeHr ?? 'Daytime heart rate'),
+        (proto.kOuraFeatRestingHr, LucideIcons.heart, C.red,
+            l?.healthRowRestingHr ?? 'Resting heart rate'),
+        (proto.kOuraFeatExerciseHr, LucideIcons.dumbbell, C.orange,
+            l?.ringFeatureExerciseHr ?? 'Workout heart rate'),
+        (proto.kOuraFeatSpo2, LucideIcons.droplets, C.blue,
+            l?.capLabelBloodOxygen ?? 'Blood oxygen'),
+        (proto.kOuraFeatRealSteps, LucideIcons.footprints, C.green,
+            l?.ringFeatureSteps ?? 'Detailed steps'),
+      ])
+        if (modes.containsKey('$id'))
+          SetRow(icon, color, label, value: mode(modes['$id']), chevron: false),
+    ];
+    if (rows.isEmpty) return null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Section(
+        l?.ringFeaturesTitle ?? 'What the ring measures',
+        Surface(
+          pad: const EdgeInsets.symmetric(horizontal: S.x4),
+          child: Column(children: [
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0) Divider(color: p.line, height: 1),
+              row,
+            ],
+          ]),
+        ),
+      ),
+      const SizedBox(height: S.x2),
+      Text(
+          l?.ringFeaturesNote ??
+              'As the ring reported it at its last sync. This app only reads it '
+                  'and changes nothing.',
+          style: F.over.copyWith(color: p.ink3, height: 1.5)),
+      const SizedBox(height: S.x5),
+    ]);
+  }
 
   @override
   Widget build(BuildContext c) {
@@ -2786,6 +2875,8 @@ class DeviceDetailView extends StatelessWidget {
     final fault =
         localizedStatus?.isFault == true ? localizedStatus : null;
     final calibration = calibrationDisclosure(s, l);
+    // Reports live in memory only; the ring's last answer outlasts a restart.
+    final storedFirmware = ringInfo?['firmware'] as String?;
     return Scaffold(
       backgroundColor: p.bg,
       body: SafeArea(
@@ -2887,11 +2978,16 @@ class DeviceDetailView extends StatelessWidget {
                         ValueListenableBuilder(
                           valueListenable: reports,
                           builder: (context, reports, _) =>
-                              _firmwareRow(l, reports[s.deviceId]),
+                              _firmwareRow(l,
+                                  reports[s.deviceId] ?? storedFirmware),
                         )
                       else
-                        _firmwareRow(l, null),
+                        _firmwareRow(l, storedFirmware),
                       Divider(color: p.line, height: 1),
+                      if (_ringModelRow(l) case final row?) ...[
+                        row,
+                        Divider(color: p.line, height: 1),
+                      ],
                       // The sync time stands under the name; how far the
                       // data reaches is a different question, and a sync that
                       // broke off leaves the two days apart. A device that
@@ -2948,6 +3044,7 @@ class DeviceDetailView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: S.x5),
+                    ?_ringFeatures(p, l),
                     if (s.family case final family?
                         when slotDeviceOf(s) == null)
                       DeviceUseSwitch(

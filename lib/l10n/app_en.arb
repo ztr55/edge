@@ -1081,6 +1081,47 @@
   "@devicesWhatItDoes": {
     "description": "Row title."
   },
+  "ringInfoModel": "Model",
+  "@ringInfoModel": {
+    "description": "Label of the row naming a smart ring model, on its page."
+  },
+  "ringInfoSize": "Size {size}",
+  "@ringInfoSize": {
+    "description": "Ring size under the model, e.g. \"Size 10\".",
+    "placeholders": {"size": {"type": "int"}}
+  },
+  "ringFeaturesTitle": "What the ring measures",
+  "@ringFeaturesTitle": {
+    "description": "Section title on a smart ring page: the list of its measuring features and whether each is on."
+  },
+  "ringFeaturesNote": "As the ring reported it at its last sync. This app only reads it and changes nothing.",
+  "@ringFeaturesNote": {
+    "description": "Footnote under that list."
+  },
+  "ringFeatureDaytimeHr": "Daytime heart rate",
+  "@ringFeatureDaytimeHr": {
+    "description": "Row label: the ring feature that measures heart rate during the day."
+  },
+  "ringFeatureExerciseHr": "Workout heart rate",
+  "@ringFeatureExerciseHr": {
+    "description": "Row label: the ring feature that measures heart rate during a workout."
+  },
+  "ringFeatureSteps": "Detailed steps",
+  "@ringFeatureSteps": {
+    "description": "Row label: the ring feature that sends detailed step data."
+  },
+  "ringModeAutomatic": "Automatic",
+  "@ringModeAutomatic": {
+    "description": "Row value: the feature runs on its own while the ring is worn."
+  },
+  "ringModeRequested": "On request",
+  "@ringModeRequested": {
+    "description": "Row value: the feature runs only when asked."
+  },
+  "ringModeLive": "While connected",
+  "@ringModeLive": {
+    "description": "Row value: the feature runs only while the ring is connected to the phone."
+  },
   "devicesLastData": "Last data",
   "@devicesLastData": {
     "description": "Row title."
