@@ -1881,6 +1881,7 @@
   "sleepDetailLight": "हल्की",
   "sleepDetailNoStageSplitTitle": "इस रात के लिए कोई चरण विभाजन नहीं",
   "sleepDetailNoStageSplitBody": "पूरी समय-सीमा में हृदय-धड़कन की कोई टाइमिंग नहीं मिली।",
+  "sleepDetailNoStagesInBedBody": "केवल बिस्तर पर बिताया समय पता है। नींद के चरण निकालने के लिए इस डिवाइस का डेटा अभी काफ़ी नहीं है।",
   "sleepDetailStageRangeExplain": "हर चरण एक सीमा है, गिनती नहीं — हमने रात को जितना बेहतर देखा, वह उतनी ही संकरी होती है। गहरी नींद सबसे चौड़ी है। जागृति एक ही आंकड़े के रूप में रहती है। सटीक गिनती Nerd stats में मौजूद है।",
   "sleepDetailTimeAsleep": "सोने का समय",
   "sleepDetailShorterThanUsual": "सामान्य से कम",

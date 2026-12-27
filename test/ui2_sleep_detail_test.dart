@@ -576,6 +576,12 @@ void main() {
       expect(sleepScrubTempDelta(0), '±0.0');
       expect(sleepScrubTempDelta(-0.04), '±0.0');
     });
+
+    test('a ring\'s hundredths of a degree read in °C', () {
+      expect(sleepScrubTempDelta(43, centiC: true), '+0.4 °C');
+      expect(sleepScrubTempDelta(-87, centiC: true), '−0.9 °C');
+      expect(sleepScrubTempDelta(4, centiC: true), '±0.0 °C');
+    });
   });
 
   group('sleepStepperDay', () {

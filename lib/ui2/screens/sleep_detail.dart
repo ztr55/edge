@@ -482,11 +482,15 @@ String? sleepDayAfterOverride(
 /// as a twelve-degree drop, so it carries an explicit sign and no padding
 /// past the precision it actually has, with the display locale's decimal mark
 /// like the readings beside it.
+///
+/// With [centiC] the readings are a ring's or watch's hundredths of a °C, so the
+/// distance is one in °C: "+40.0" is 0.4 °C.
 @visibleForTesting
-String sleepScrubTempDelta(num v) {
-  final s = displayFixed(v.abs(), 1);
-  if ((v.abs() * 10).round() == 0) return '±$s';
-  return v < 0 ? '−$s' : '+$s';
+String sleepScrubTempDelta(num v, {bool centiC = false}) {
+  final x = centiC ? v / 100 : v;
+  final s = '${displayFixed(x.abs(), 1)}${centiC ? ' °C' : ''}';
+  if ((x.abs() * 10).round() == 0) return '±$s';
+  return x < 0 ? '−$s' : '+$s';
 }
 
 class SleepDetail extends StatefulWidget {
@@ -1860,7 +1864,8 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
             color: p.on(C.orange),
             value: at('skin_temp') == null
                 ? null
-                : sleepScrubTempDelta(at('skin_temp')!)),
+                : sleepScrubTempDelta(at('skin_temp')!,
+                    centiC: d.timeline['skin_temp_centi_c'] == true)),
     ];
   }
 
@@ -2130,8 +2135,12 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     if (rows.isEmpty) {
       return StatusCard(
         l?.sleepDetailNoStageSplitTitle ?? 'No stage split for this night',
-        l?.sleepDetailNoStageSplitBody ??
-            'No beat timing across the whole window.',
+        n['in_bed_only'] == true
+            ? (l?.sleepDetailNoStagesInBedBody ??
+                'Only your time in bed is known. This device\'s data is not '
+                    'enough to work out sleep stages yet.')
+            : (l?.sleepDetailNoStageSplitBody ??
+                'No beat timing across the whole window.'),
         icon: LucideIcons.chartNoAxesColumn,
       );
     }
@@ -2273,6 +2282,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         dfmt: (v) => hm(v),
       ));
     }
+
+    // A time in bed has nothing to compare, however many nights there are.
+    if (rows.isEmpty && d.inBedOnly) return null;
 
     final have = [
       d.tstHistory.length,

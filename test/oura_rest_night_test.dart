@@ -11,8 +11,10 @@ import 'package:openstrap_edge/compute/inputs/canonical.dart';
 import 'package:openstrap_edge/compute/inputs/oura_inputs.dart';
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/compute/vendor_sleep.dart';
+import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
+import 'package:openstrap_edge/sync/wearable_sync.dart' show wearableSyncedCursor;
 import 'package:openstrap_edge/ui2/screens/sleep_detail.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -35,7 +37,7 @@ Future<void> _rows(int from, int to, int step, Map<String, Object?> v) async {
     batch.insert('decoded_onehz', {
       'device_id': _ring, 'device_family': 'oura', 'source': 'oura',
       'ts_ms': t * 1000, 'rec_ts': t, 'counter': 0, ...v, //
-    });
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
   await batch.commit(noResult: true);
 }
@@ -60,7 +62,7 @@ Future<void> _worn(int until) async {
         'ts_ms': ms ~/ 1000 * 1000, 'rec_ts': ms ~/ 1000,
         'beat_index': ms % 1000, 'rr_ms': rr + 20 * ((k * 7) % 5 - 2),
         'rr_ts_ms': ms ~/ 1000 * 1000, 'beat_ts_ms': ms, //
-      });
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
   }
   await batch.commit(noResult: true);
@@ -156,8 +158,75 @@ void main() {
         wholeBedtimes(n, [
           (startSec: _evening - 3600, endSec: _eveningEnd),
           (startSec: _bed, endSec: _up),
-        ]),
+        ], edgeSec: _up + 3600),
         n);
+  });
+
+  test('a report closed by a sync in the night is none yet', () async {
+    final sync = _at(4, 4, 25);
+    await _worn(sync);
+    await _own(_bed, sync);
+    await _report(_bed, sync);
+    expect((await derive())['sleep_source'], 'none');
+
+    // The next sync brings the rest of the night, and the ring's new report.
+    await _worn(_up + 20 * 60);
+    await _own(_bed, _up);
+    await _report(_bed, _up);
+    final day = await derive();
+    expect(day['sleep_source'], kDeviceBedtimeNightSource);
+    expect(window(day), (_bed, _up));
+  });
+
+  test('a report stands once a later sync brought nothing newer', () async {
+    await _worn(_up);
+    await _own(_bed, _up);
+    await _report(_bed, _up);
+    expect((await derive())['sleep_source'], 'none');
+    await LocalDb.setCursor(
+        wearableSyncedCursor('oura'), '${_up + kBedtimeOpenSec}');
+    expect((await derive())['sleep_source'], kDeviceBedtimeNightSource);
+  });
+
+  test('the score off a preliminary night is not pinned', () async {
+    // Today, up at 7:00 and synced since: the pin is only for today.
+    final now = DateTime.now();
+    int at(int d, int h) =>
+        DateTime(now.year, now.month, now.day + d, h).millisecondsSinceEpoch ~/
+        1000;
+    final today = todayLabel();
+    await _rows(at(-1, 12) + 7, at(0, 9), 300, {'skin_temp_c': 34.5});
+    await _own(at(-1, 23), at(0, 7));
+    final batch = (await LocalDb.instance).batch();
+    for (var k = 0, ms = at(-1, 23) * 1000; ms < at(0, 7) * 1000; k++) {
+      final rr = 1030 + 25 * ((k * 7) % 5 - 2);
+      batch.insert('decoded_rr', {
+        'device_id': _ring, 'device_family': 'oura', 'source': 'oura',
+        'ts_ms': ms ~/ 1000 * 1000, 'rec_ts': ms ~/ 1000,
+        'beat_index': ms % 1000, 'rr_ms': rr,
+        'rr_ts_ms': ms ~/ 1000 * 1000, 'beat_ts_ms': ms, //
+      });
+      ms += rr;
+    }
+    await batch.commit(noResult: true);
+    // Enough earlier nights of the ring's for a score.
+    for (var d = 1; d <= 20; d++) {
+      final v = {'rhr': 54.0 + d % 7, 'rmssd': 40.0, 'ln_rmssd': 3.6 + d % 4 / 10};
+      final day = dayLabelOf(DateTime(now.year, now.month, now.day - d));
+      await LocalDb.putDayResult(
+        dayId: day,
+        algoVersion: kAlgoVersion,
+        payloadJson: jsonEncode(
+            {'date': day, 'device_family': 'oura', 'scalars': v}),
+        windowJson: '{}',
+        series: v,
+        deviceFamily: 'oura',
+      );
+    }
+    final day = await derive(today);
+    expect(day['sleep_source'], kDeviceRestNightSource);
+    expect((day['scalars'] as Map)['readiness'], isNotNull);
+    expect((await LocalDb.frozenHeadline())?.day, isNot(today));
   });
 
   test('no rest long enough, no night; and none guessed', () async {
@@ -224,5 +293,9 @@ void main() {
     expect(find.text('Preliminary time in bed'), findsOneWidget);
     expect(find.text('8h 50m'), findsWidgets);
     expect(find.text('Total sleep'), findsNothing);
+    // Why there are no stages, and no comparison to wait for.
+    expect(find.textContaining('Only your time in bed is known'), findsOneWidget);
+    expect(find.textContaining('No beat timing'), findsNothing);
+    expect(find.text('Not enough nights to compare'), findsNothing);
   });
 }

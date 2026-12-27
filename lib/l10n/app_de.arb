@@ -1948,6 +1948,7 @@
   "sleepDetailLight": "Leicht",
   "sleepDetailNoStageSplitTitle": "Keine Schlafphasen für diese Nacht",
   "sleepDetailNoStageSplitBody": "Für den gesamten Zeitraum fehlen die Herzschlag-Abstände.",
+  "sleepDetailNoStagesInBedBody": "Bekannt ist nur deine Zeit im Bett. Für Schlafphasen reichen die Daten dieses Geräts noch nicht aus.",
   "sleepDetailStageRangeExplain": "Die Dauer jeder Schlafphase wird als Bereich statt als exakte Zahl angegeben. Je vollständiger die Aufzeichnung, desto enger ist der Bereich. Beim Tiefschlaf ist die Unsicherheit am größten. Wachzeiten werden als Einzelwert angegeben. Die genauen Zahlen findest du unter „Detailwerte“.",
   "sleepDetailTimeAsleep": "Schlafzeit",
   "sleepDetailAskEnough": "Hast du genug geschlafen?",

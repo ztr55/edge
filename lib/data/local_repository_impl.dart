@@ -27,7 +27,7 @@ import '../compute/hr_max.dart';
 import '../compute/inputs/canonical.dart'
     show deviceFlagOn, withoutWearableEstimates;
 import '../compute/inputs/garmin_inputs.dart'
-    show inBedOnlyNight, kHrCadenceSec;
+    show inBedOnlyNight, isWearableFamily, kHrCadenceSec;
 import '../compute/manual_session.dart';
 import '../compute/onehz_pipeline.dart'
     show kUnknownAbsenceNote, needInputNote, skinTempAbsentNote;
@@ -2096,6 +2096,9 @@ class LocalRepositoryImpl extends LocalRepository {
       'hrv': hrvLine,
       'resp': respLine,
       'skin_temp': tempLine,
+      // Every ring's and watch's readings are hundredths of a °C; a band's are
+      // not always (gen4 counts), so theirs stay without a unit.
+      if (isWearableFamily(b['device_family'] as String?)) 'skin_temp_centi_c': true,
       'activity': b['activity_curve'] ?? const [],
       // Who owned each stretch of the merged HR curve (only on a day more
       // than one device measured) — the zoomed chart's per-second read keeps

@@ -8907,6 +8907,7 @@
   "@sleepDetailNoStageSplitBody": {
     "description": "Status card body explaining why no stage breakdown is available."
   },
+  "sleepDetailNoStagesInBedBody": "ทราบเพียงเวลาบนเตียงของคุณ ข้อมูลจากอุปกรณ์นี้ยังไม่พอสำหรับแบ่งระยะการนอน",
   "sleepDetailStageRangeExplain": "แต่ละระยะแสดงเป็นช่วงค่า ยิ่งสังเกตได้ชัด ช่วงยิ่งแคบ หลับลึกมีช่วงกว้างที่สุด ส่วนการตื่นแสดงค่าเดียว ดูจำนวนนาทีที่แน่นอนได้ในสถิติเชิงลึก",
   "@sleepDetailStageRangeExplain": {
     "description": "Explanatory footnote under the stage breakdown table about ranges vs. counts."

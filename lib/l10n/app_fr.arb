@@ -1881,6 +1881,7 @@
   "sleepDetailLight": "Léger",
   "sleepDetailNoStageSplitTitle": "Aucune répartition des phases pour cette nuit",
   "sleepDetailNoStageSplitBody": "Aucun rythme cardiaque mesuré sur toute la fenêtre.",
+  "sleepDetailNoStagesInBedBody": "Seul votre temps au lit est connu. Les données de cet appareil ne suffisent pas encore pour déterminer les phases de sommeil.",
   "sleepDetailStageRangeExplain": "Chaque phase est une fourchette, pas un décompte : mieux la nuit a été observée, plus elle est étroite. Le sommeil profond est le plus large. L'éveil reste un chiffre unique. Les statistiques avancées donnent les décomptes exacts.",
   "sleepDetailTimeAsleep": "Temps de sommeil",
   "sleepDetailShorterThanUsual": "plus court que d'habitude",

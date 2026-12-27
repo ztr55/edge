@@ -1893,6 +1893,7 @@
   "sleepDetailLight": "Leve",
   "sleepDetailNoStageSplitTitle": "Sem divisão por fases para esta noite",
   "sleepDetailNoStageSplitBody": "Sem tempo entre batimentos em todo o período.",
+  "sleepDetailNoStagesInBedBody": "Só se conhece o seu tempo na cama. Os dados deste dispositivo ainda não chegam para calcular as fases do sono.",
   "sleepDetailStageRangeExplain": "Cada fase é uma faixa, mais estreita quanto melhor observamos a noite. O sono profundo é a mais larga; acordado é um único número. Os dados técnicos têm as contagens exatas.",
   "sleepDetailTimeAsleep": "Tempo dormindo",
   "sleepDetailShorterThanUsual": "mais curto que o habitual",
