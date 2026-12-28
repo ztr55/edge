@@ -2988,6 +2988,12 @@ class DeviceDetailView extends StatelessWidget {
                         row,
                         Divider(color: p.line, height: 1),
                       ],
+                      if (battery != null) ...[
+                        SetRow(LucideIcons.batteryMedium, C.green,
+                            l?.devicesBattery ?? 'Battery',
+                            value: '${battery.round()}%', chevron: false),
+                        Divider(color: p.line, height: 1),
+                      ],
                       // The sync time stands under the name; how far the
                       // data reaches is a different question, and a sync that
                       // broke off leaves the two days apart. A device that

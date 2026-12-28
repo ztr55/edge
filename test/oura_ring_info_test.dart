@@ -90,6 +90,7 @@ void main() {
               connected: false,
               deviceId: _ring,
               family: 'oura',
+              batteryPct: 57,
             ),
             ringInfo: info,
           ),
@@ -105,6 +106,7 @@ void main() {
     });
     await t.pump();
     expect(value('Firmwareversion', '2.1.3'), findsOneWidget);
+    expect(value('Akku', '57%'), findsOneWidget);
     expect(value('Modell', 'Oura Ring 5'), findsOneWidget);
     expect(value('Modell', 'Größe 10'), findsOneWidget);
     expect(value('Puls am Tag', 'Automatisch'), findsOneWidget);
