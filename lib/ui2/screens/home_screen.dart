@@ -2868,9 +2868,15 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   /// gets the same connecting/syncing feedback as every other one. Returns
   /// null when none of the three phases apply, so the caller falls through
   /// to its own "nothing yet" copy.
-  Widget? _phaseStatusCard(BuildContext c, AppLocalizations? l) {
+  ///
+  /// With [nightDone], today's night is final and on screen. A derive then only
+  /// takes in the hours since (a wearable syncs through the day, and each sync
+  /// ends in one), so the card about last night's numbers would announce work on
+  /// something that is not going to change.
+  Widget? _phaseStatusCard(BuildContext c, AppLocalizations? l,
+      {bool nightDone = false}) {
     final syncing = syncingNowOf(c);
-    final deriving = derivingOf(c);
+    final deriving = derivingOf(c) && !nightDone;
     // The tap latch is otherwise cleared only by its 20s grace timer — if
     // real progress lands before that timer fires, clear it here too so the
     // UI does not bounce back to "Connecting" once syncing/deriving goes
@@ -3186,7 +3192,8 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // only on a bare day, so yesterday's rings sat on screen during a sync
       // with nothing but a grey "Synced through" line to say anything moved.
       if (!bare && isToday)
-        if (_phaseStatusCard(c, l) case final phase?) ...[
+        if (_phaseStatusCard(c, l, nightDone: d.recoveryState == 'final')
+            case final phase?) ...[
           phase,
           const SizedBox(height: S.x3),
         ],
