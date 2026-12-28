@@ -74,7 +74,12 @@ import 'inputs/garmin_inputs.dart'
         kWearableFamilies,
         methodFamily;
 import 'inputs/oura_inputs.dart'
-    show kOuraFamily, ouraEdgeSec, ouraRests, ouraStrapOwnsNight;
+    show
+        kOuraFamily,
+        kOuraReportGapSec,
+        ouraEdgeSec,
+        ouraRests,
+        ouraStrapOwnsNight;
 import 'inputs/ultrahuman_inputs.dart' show ultrahumanDayBlock;
 import 'hr_max.dart'
     show
@@ -2083,7 +2088,11 @@ import 'vendor_sleep.dart';
 // second, and 151 showed that part as the whole night. The recovery
 // score off a preliminary night (kDeviceRestNightSource) is no longer pinned for the
 // day. Days of other devices do not move.
-const int kAlgoVersion = 152;
+// 152 → 153: that takes 5 min past its end now, not 15, which held back
+// a report that was right already. And a rest that began after the ring had paused
+// (oura_inputs.dart kOuraReportGapSec) no longer makes a report a part of a longer
+// night: a rest soon after getting up could. Days of other devices do not move.
+const int kAlgoVersion = 153;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -5361,7 +5370,9 @@ class DerivationEngine {
       final active = await activeWearable();
       if (active != null && active.$2 == kOuraFamily) {
         vendorNights = wholeBedtimes(vendorNights,
-            (await ouraRests(active.$1, range.$1, range.$2)).rests,
+            (await ouraRests(active.$1, range.$1, range.$2,
+                    gapSec: kOuraReportGapSec))
+                .rests,
             edgeSec: await ouraEdgeSec(active.$1));
       }
     }

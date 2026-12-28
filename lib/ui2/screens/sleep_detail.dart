@@ -384,7 +384,10 @@ class SleepData {
     // the provisional night, so the tap has to open TODAY; the held-over night
     // is not the night the user just looked at.
     final todayDay = (today['status'] as Map?)?['today_day']?.toString();
-    final prefer = provisionalSleepOf(today).value != null
+    // A night of time in bed only has no duration to go by, but it is today's
+    // all the same.
+    final prefer = provisionalSleepOf(today).value != null ||
+            inBedMinOf(today).value != null
         ? todayDay
         : heldOverNightOf(today) ?? todayDay;
     final latest = pickDay(days, null, prefer);

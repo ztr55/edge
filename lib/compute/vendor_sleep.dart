@@ -72,8 +72,8 @@ const int kBedtimeCutShortSec = 30 * 60;
 
 /// How far what we hold must run past the end of a reported time in bed for that
 /// to be its end. Asked in the middle of a night, a Ring 5 reports it up to that
-/// very second.
-const int kBedtimeOpenSec = 15 * 60;
+/// very second; asked soon after one, it puts the end where it was.
+const int kBedtimeOpenSec = 5 * 60;
 
 /// [nights] less every reported time in bed that is a part of a night.
 ///
@@ -81,7 +81,9 @@ const int kBedtimeOpenSec = 15 * 60;
 /// device was read to, may still be going. One that a stretch of [rests]
 /// overlaps and that leaves out more than [kBedtimeCutShortSec] of its start or
 /// end was closed in the middle of the night, or split. Only a stretch as long
-/// as a night says so: a rest in the evening may run into one.
+/// as a night says so: a rest in the evening may run into one. [rests] must be
+/// broken where the device paused (kOuraReportGapSec): a rest soon after
+/// getting up is no part of the night it reported.
 List<VendorNight> wholeBedtimes(
         List<VendorNight> nights, List<({int startSec, int endSec})> rests,
         {required int edgeSec}) =>

@@ -178,6 +178,19 @@ void main() {
     expect(window(day), (_bed, _up));
   });
 
+  test('a rest soon after getting up neither hides nor lengthens a report',
+      () async {
+    // Still again 8 min after getting up: the first heart rate comes 13 min after
+    // the night's last, a hole a night can have as well.
+    await _worn(_up + 2 * 3600);
+    await _own(_bed, _up);
+    await _own(_up + 8 * 60, _up + 58 * 60);
+    await _report(_bed, _up);
+    final day = await derive();
+    expect(day['sleep_source'], kDeviceBedtimeNightSource);
+    expect(window(day), (_bed, _up));
+  });
+
   test('a report stands once a later sync brought nothing newer', () async {
     await _worn(_up);
     await _own(_bed, _up);

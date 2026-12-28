@@ -564,6 +564,10 @@ void main() {
       expect(stepped.day, '2026-05-19');
       expect(stepped.latestDay, '2026-05-22');
     });
+
+    test('a night of time in bed only is today\'s as well', () async {
+      expect((await SleepData.load(_InBedRepo())).day, '2026-05-22');
+    });
   });
 
   group('sleepScrubTempDelta', () {
@@ -830,6 +834,15 @@ void main() {
 
 /// `getToday` holding the 2026-05-20 night over while TODAY's own night is
 /// still draining (#638): both nights are in the payload at once.
+/// The same morning on a ring that tells only the time in bed.
+class _InBedRepo extends _HeldOverRepo {
+  @override
+  Future<Map<String, dynamic>> getToday() async => {
+        ...await super.getToday(),
+        'sleep_provisional': {'in_bed_min': 463, 'provisional': true},
+      };
+}
+
 class _ProvisionalRepo extends _HeldOverRepo {
   @override
   Future<Map<String, dynamic>> getToday() async => {

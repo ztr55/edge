@@ -237,6 +237,13 @@ Future<Map<String, int>> ouraRecTsMaxByDay(String deviceId) async {
 /// in the evening is to stay apart from the night after it.
 const int kOuraRestGapSec = 15 * 60;
 
+/// The same for judging a time in bed the ring reported (`wholeBedtimes`). Where a
+/// sync closed the report in the middle of a night, the ring's next heart rate comes
+/// sooner than this; where the night was over, a rest after it begins later. Inside a
+/// night a hole can be longer, so this is no measure of how long one is. A limit of
+/// our own, checked on an Oura Ring 5.
+const int kOuraReportGapSec = 10 * 60;
+
 /// How long after a rest's last heart rate it counts as over. The ring sends
 /// them up to six at a time, so a night still going can look half an hour old.
 const int kOuraRestOverSec = 45 * 60;
@@ -271,9 +278,9 @@ Future<int> _newestRowSec(String deviceId) async {
 /// never worn for [kOuraSilentWornSec] without a heart rate. A stretch still
 /// going at [to] runs past it, so it is not taken for one that ended there.
 Future<({List<({int startSec, int endSec})> rests, int newestSec})> ouraRests(
-    String deviceId, int from, int to) async {
+    String deviceId, int from, int to, {int gapSec = kOuraRestGapSec}) async {
   final db = await LocalDb.instance;
-  final args = [deviceId, kOuraFamily, from, to + kOuraRestGapSec];
+  final args = [deviceId, kOuraFamily, from, to + gapSec];
   final hr = await db.rawQuery(
     'SELECT rec_ts FROM decoded_onehz WHERE device_id = ? '
     'AND device_family = ? AND rec_ts >= ? AND rec_ts <= ? AND hr > 0 '
@@ -286,7 +293,7 @@ Future<({List<({int startSec, int endSec})> rests, int newestSec})> ouraRests(
   for (final r in hr) {
     // Each covers the 5 minutes before its stamp.
     final t = (r['rec_ts'] as num).toInt();
-    if (rests.isNotEmpty && t - rests.last.endSec <= kOuraRestGapSec) {
+    if (rests.isNotEmpty && t - rests.last.endSec <= gapSec) {
       rests.add((startSec: rests.removeLast().startSec, endSec: t));
     } else {
       rests.add((startSec: t - c, endSec: t));
