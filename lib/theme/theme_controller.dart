@@ -8,6 +8,8 @@
 // "Ember on Char" from the login/signup screen onward. The choice is persisted
 // and editable later from onboarding and Profile; UI updates live on change.
 
+import 'dart:async' show scheduleMicrotask;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -118,8 +120,22 @@ class ThemeController extends ChangeNotifier {
     WidgetService.setThemeDark(isDark);
   }
 
-  void _applySystemChrome() {
+  /// Send the bar style again; call when the app comes back to the foreground.
+  ///
+  /// The style belongs to the Android window, and the engine outlives that: a
+  /// background sync starts the app with no window at all, and a window opened
+  /// later has never heard of it. Its icons were then white on our light surface.
+  /// [SystemChrome] drops a style equal to the last one it sent, so the opposite
+  /// one goes first.
+  void reapplySystemChrome() {
+    _applySystemChrome(opposite: true);
+    // After the microtask that sends the opposite.
+    scheduleMicrotask(_applySystemChrome);
+  }
+
+  void _applySystemChrome({bool opposite = false}) {
     // Status-bar (and Android nav-bar) icon brightness must oppose the surface.
+    final isDark = this.isDark != opposite;
     SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,

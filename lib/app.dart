@@ -146,6 +146,7 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
     AppLock.instance.onLifecycle(state);
     if (state == AppLifecycleState.resumed) {
       AppLock.instance.onResume();
+      context.read<ThemeController>().reapplySystemChrome();
       unawaited(LocalDb.setForeground(true));
       app.resumeDerivationRetention();
       // The user may have flipped our notification switch either way in OS
