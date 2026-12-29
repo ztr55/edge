@@ -32,6 +32,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
+import 'oura_step_backfill.dart' show backfillOuraStepsOnce;
 import 'strain_backfill.dart' show backfillStrainScale;
 import 'stress_backfill.dart' show backfillStressScale;
 import 'readiness_calibration_backfill.dart'
@@ -4297,6 +4298,14 @@ class DerivationEngine {
           if (n > 0) _log('[derive] archive redrive: $n second(s) recovered');
         } catch (e) {
           _log('[derive] archive redrive failed (will retry): $e');
+        }
+        // An Oura's steps from before they could be read, ahead of the scope for
+        // the same reason.
+        try {
+          final n = await backfillOuraStepsOnce();
+          if (n > 0) _log('[derive] ring steps: $n stored day(s) filled in');
+        } catch (e) {
+          _log('[derive] ring steps failed (will retry): $e');
         }
         // Raw-free: old days that booked tonight's sleep as a nap.
         try {
@@ -10704,6 +10713,28 @@ class DerivationEngine {
           '${floor.toStringAsFixed(4)} g from ${basis.length} days ($frozenOn)');
     }
     return floor;
+  }
+
+  /// Put a wearable's own count [steps] into a stored day's [payload], beside
+  /// what it already holds, by [_writeSteps]'s rule. False when that day's steps
+  /// stay what they were. For a day with no raw left to derive it from.
+  static bool putWearableSteps(Map<String, dynamic> payload, int steps) {
+    final scalars = payload['scalars'];
+    if (scalars is! Map) return false;
+    final was = payload['steps'];
+    int count(Object? v) => v is num ? v.toInt() : 0;
+    final before = count(scalars['steps']);
+    // A chip counter's day is a band's, never this wearable's.
+    if (steps <= before) return false;
+    _writeSteps(
+      payload,
+      scalars.cast<String, dynamic>(),
+      count(was is Map ? was['real_measured'] : null),
+      liveStepsFromStrap: count(
+          was is Map && was['by_source'] is Map ? was['by_source']['strap'] : null),
+      wearableSteps: steps,
+    );
+    return true;
   }
 
   /// Write the day's step count. REAL PEDOMETER MEASUREMENTS ONLY.

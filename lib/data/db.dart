@@ -9375,6 +9375,49 @@ class LocalDb {
     return out;
   }
 
+  /// Those windows, for a replay outside this file; null when they cannot be
+  /// read, and then nothing may be replayed.
+  static Future<List<(int, int)>?> redriveExcludedWindows() async {
+    final row = await computeFreshness(kRedriveExcludedKey);
+    return row == null ? const [] : _parseWindows(row['payload_json']);
+  }
+
+  /// Hand every archived frame [deviceId] sent under [reasons] to [frame], with
+  /// when it was received (epoch ms), in the order they were stored. False, with
+  /// none read, while the legacy archive is still being moved.
+  static Future<bool> eachArchivedFrame(
+    String deviceId,
+    List<String> reasons,
+    Future<void> Function(List<int> bytes, int capturedAtMs) frame,
+  ) async {
+    final db = await instance;
+    if (await _objectType(db, _rawArchiveLegacy) == 'table') return false;
+    final marks = List.filled(reasons.length, '?').join(',');
+    var after = 0;
+    while (true) {
+      final rows = await db.rawQuery(
+        'SELECT rowid AS rid, hex, frame, captured_at FROM $rawArchiveTable '
+        'WHERE rowid > ? AND device_id = ? AND reason IN ($marks) '
+        'ORDER BY rowid LIMIT 500',
+        [after, deviceId, ...reasons],
+      );
+      if (rows.isEmpty) return true;
+      for (final r in rows) {
+        final hex = r['hex'] as String?;
+        await frame(
+          hex == null
+              ? r['frame'] as Uint8List
+              : [
+                  for (var i = 0; i + 1 < hex.length; i += 2)
+                    int.tryParse(hex.substring(i, i + 2), radix: 16) ?? 0,
+                ],
+          (r['captured_at'] as num).toInt(),
+        );
+      }
+      after = rows.last['rid'] as int;
+    }
+  }
+
   /// `compute_freshness` key for [redriveArchiveOnce].
   static const String kArchiveRedriveKey = 'archive_redrive_v12_v1';
 
