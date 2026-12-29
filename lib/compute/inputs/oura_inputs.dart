@@ -30,7 +30,9 @@
 //     the heart rate's level.
 //   * its stage minutes, RMSSD and SpO2 (`observation`) -> [kDeviceValueSlot],
 //     served beside ours, never read here.
-// Its steps, motion and raw PPG are banked verbatim in `raw_archive` and not
+//   * its step counts (`observation` 'steps', one per record) -> the day's steps
+//     when they are more than the phone's ([ouraStepSum]).
+// Its motion and raw PPG are banked verbatim in `raw_archive` and not
 // decoded, so the rows resting on them are unavailable with [Why.notDecoded].
 // None of it has met a real ring (rule R6): the flag stays off by default.
 
@@ -232,6 +234,30 @@ Future<Map<String, int>> ouraRecTsMaxByDay(String deviceId) async {
   return out;
 }
 
+/// Two of the ring's step records closer than this are one: a record covers a
+/// minute at least, and one read again under a later clock record is stamped a
+/// second or two off its first copy.
+const int kOuraSameRecordMs = 30 * 1000;
+
+/// [deviceId]'s steps in [rows] (one day's `observation` rows), or null when it
+/// sent none. Every other device banks its day's total, so the newest row is it;
+/// the ring sends a count per record, and the day is their sum.
+int? ouraStepSum(String deviceId, Iterable<Map<String, Object?>> rows) {
+  final own = [
+    for (final o in rows)
+      if (o['device_id'] == deviceId && o['key'] == 'steps' && o['value'] is num)
+        ((o['ts_ms'] as num).toInt(), o['value'] as num),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+  num sum = 0;
+  int? last;
+  for (final (t, n) in own) {
+    if (last != null && t - last < kOuraSameRecordMs) continue;
+    last = t;
+    sum += n;
+  }
+  return sum > 0 ? sum.round() : null;
+}
+
 /// The longest hole between two of the ring's own heart rates inside one rest.
 /// They come every 5 minutes. A limit of our own, checked on an Oura Ring 5: a rest
 /// in the evening is to stay apart from the night after it.
@@ -420,7 +446,7 @@ final Map<String, Cell> kOuraColumn = {
   // not the strap's here either.
   // ponytail: serve a strap's once beats carry their source into the night.
   'irregular_rhythm': const Cell(reason: Why.beatsNotSeparated),
-  'steps': phoneStepsCell(Why.notDecoded),
+  'steps': wearableStepsCell,
   // PLAN §3b: '-'. The ring keeps its own activity record, not decoded.
   'strain': const Cell(reason: Why.notDecoded),
   'calories': const Cell(reason: Why.notDecoded),

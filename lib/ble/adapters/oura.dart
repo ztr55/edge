@@ -1147,6 +1147,13 @@ class OuraAdapter extends BandAdapter {
             for (final (ibi, q) in decodeGreenIbiQuality(e) ?? const <(int, int)>[])
               q == kOuraIbiQualityGood ? ibi : 0,
           ]);
+        case kOuraEvtActivityInfo:
+          // This record's own steps. Stamped inside its last minute, not at its
+          // end, so one that ends at midnight stays on its day.
+          final a = decodeActivityInfo(e);
+          if (a != null && a.steps > 0) {
+            _heldValues.add((e.tsDs - 600, 'steps', a.steps, 'steps'));
+          }
         case kOuraEvtBedtimePeriod:
           // Time in bed, not sleep. Rests of minutes are banked too; what may
           // be a night is the reader's question (`vendorNightRejection`).
@@ -1279,7 +1286,9 @@ class OuraAdapter extends BandAdapter {
       values.add(Observation(
         at: DateTime.fromMillisecondsSinceEpoch(msOf(ds)),
         sourceKind: ObservationSource.vendor,
-        vendorKey: key,
+        // A count is a count: our key, as on every device that has one.
+        key: key == 'steps' ? key : null,
+        vendorKey: key == 'steps' ? null : key,
         value: v,
         unit: unit,
         attribution: 'Oura',
@@ -1330,6 +1339,7 @@ class OuraAdapter extends BandAdapter {
 const Map<InputSignal, Duration> kOuraSignals = {
   InputSignal.hrSparse: Duration(minutes: 5),
   InputSignal.rrIntervals: Duration.zero,
+  InputSignal.steps: Duration.zero,
   InputSignal.skinTempC: Duration.zero,
   InputSignal.deviceStages: Duration.zero,
   InputSignal.deviceHrv: Duration(minutes: 5),

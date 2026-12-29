@@ -302,7 +302,9 @@ dependencies:
       # ouraCmdCheckSleepAnalysis and its answer. An addition.
       # REPIN: ztr55/protocol oura/ring5 @ b94caa4, one commit on top:
       # firmware, battery, model, size and feature status. An addition.
-      ref: b94caa4d9cc328a571585e404f53948ce8d20c7b
+      # REPIN: ztr55/protocol oura/ring5 @ 2aef9db, one commit on top:
+      # decodeActivityInfo (steps and activity levels). An addition.
+      ref: 2aef9dbb8081a00556d6617b2bcdf486c007f2cf
   openstrap_analytics:
     git:
       url: https://github.com/ztr55/analytics.git

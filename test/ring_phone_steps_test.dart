@@ -1,4 +1,4 @@
-// A ring that counts no steps: the phone's count is still the day's steps.
+// A day the ring counted no steps on: the phone's count is still the day's.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/inputs/canonical.dart';
@@ -30,6 +30,6 @@ void main() {
     expect(counted['value'], 8000);
     final none = steps({'scalars': <String, Object?>{}});
     expect(none['class'], 'unavailable');
-    expect(none['reason'], 'notDecoded');
+    expect(none['reason'], 'noDeviceSteps');
   });
 }

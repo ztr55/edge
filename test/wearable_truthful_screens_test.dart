@@ -108,7 +108,8 @@ void main() {
         .icon!;
     expect(icon(DeviceCapability.heartRate), LucideIcons.check);
     expect(icon(DeviceCapability.sleep), LucideIcons.clock);
-    expect(icon(DeviceCapability.steps), LucideIcons.x);
+    expect(icon(DeviceCapability.steps), LucideIcons.clock);
+    expect(icon(DeviceCapability.strain), LucideIcons.x);
     expect(find.textContaining('No value in the last 7 days'), findsWidgets);
     expect(find.textContaining('switch it on'), findsNothing);
   });

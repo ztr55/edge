@@ -1551,6 +1551,7 @@ const Map<String, Map<InputSignal, Duration>> kAdapterSignals =
   'oura': {
     InputSignal.hrSparse: Duration(minutes: 5),
     InputSignal.rrIntervals: Duration.zero,
+    InputSignal.steps: Duration.zero,
     InputSignal.skinTempC: Duration.zero,
     InputSignal.deviceStages: Duration.zero,
     InputSignal.deviceHrv: Duration(minutes: 5),

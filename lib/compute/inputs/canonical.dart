@@ -687,8 +687,8 @@ Future<int?> enabledVendorSleepEndTs() async {
 /// on a band's day, with no active wearable (none chosen, flag off: rule R6)
 /// or no count stored. The day's steps take it as a whole-day answer
 /// (`DerivationEngine._writeSteps`).
-/// ponytail: the newest stored row of the day; a device that banks several
-/// partial counts a day would need them summed.
+/// The newest stored row of the day, which holds its total; an Oura's rows are
+/// one per record and are summed ([ouraStepSum]).
 Future<int?> wearableDaySteps(Substrate daySub, String date) async {
   final family = daySub.deviceFamily;
   if (!isWearableFamily(family) ||
@@ -698,7 +698,9 @@ Future<int?> wearableDaySteps(Substrate daySub, String date) async {
   }
   final active = await activeWearable();
   if (active == null || active.$1 != daySub.deviceIds.single) return null;
-  return LocalDb.deviceDaySteps(active.$1, date);
+  return family == kOuraFamily
+      ? ouraStepSum(active.$1, await LocalDb.observationsForDay(date))
+      : LocalDb.deviceDaySteps(active.$1, date);
 }
 
 /// Whether paired device [deviceId]'s adapter has its flag on (rule R6).
@@ -1486,6 +1488,10 @@ Future<Map<String, Map<String, Object?>>?> dayCells(String date) async {
       if (xs != null) deviceValues[k] = xs.reduce((a, b) => a + b) / xs.length;
     }
   }
+  if (wearable.$2 == kOuraFamily) {
+    final steps = ouraStepSum(wearable.$1, obs);
+    if (steps != null) deviceValues['steps'] = steps;
+  }
   // A night a strap's beats own: the rows read off its beats are the strap's.
   final served = wearable.$2 == kOuraFamily &&
           await ouraStrapOwnsNight(
@@ -1732,7 +1738,8 @@ bool _ownScore(Map<String, Object?> o) =>
 /// A ring's calendar-day means its column serves over the night instead are
 /// that night's value, or no row with no night. An Oura's stage pages,
 /// RMSSD and SpO2 on [date] are one row each over the night that ends on it
-/// ([_ouraNightRows]), as its column serves them. A Garmin's or Mi Band's
+/// ([_ouraNightRows]), and its step counts one row, their sum, as its column
+/// serves them. A Garmin's or Mi Band's
 /// stage rows, one per sleep file (a nap's beside the night's), are one row
 /// per stage, the value its column serves. A paired device whose flag
 /// is off lists nothing (rule R6).
@@ -1745,6 +1752,7 @@ Future<List<Map<String, Object?>>> timelineObservations(
   final ring = <Object?, bool>{};
   final oura = <Object?, bool>{};
   final ouraRow = <String, Map<String, Object?>>{};
+  final ouraSteps = <String, Map<String, Object?>>{};
   final means = <String, (Map<String, Object?>, List<num>)>{};
   final watch = <Object?, String?>{};
   final stageRows =
@@ -1763,6 +1771,12 @@ Future<List<Map<String, Object?>>> timelineObservations(
         (oura[id] ??= id is String &&
             (await LocalDb.deviceRow(id))?['adapter_id'] == kOuraFamily)) {
       ouraRow[id as String] ??= o;
+      continue;
+    }
+    if (o['key'] == 'steps' &&
+        (oura[id] ??= id is String &&
+            (await LocalDb.deviceRow(id))?['adapter_id'] == kOuraFamily)) {
+      ouraSteps['$id|${o['date']}'] ??= o;
       continue;
     }
     final stage = kDeviceValueSlot[key];
@@ -1854,6 +1868,13 @@ Future<List<Map<String, Object?>>> timelineObservations(
     } else {
       r['value'] = sec / 60;
     }
+  }
+  for (final o in ouraSteps.values) {
+    out.add({
+      ...o,
+      'value': ouraStepSum(o['device_id'] as String,
+          rows.where((r) => r['date'] == o['date'])),
+    });
   }
   for (final MapEntry(key: id, value: o) in ouraRow.entries) {
     out.addAll(await _ouraNightRows(id, o,

@@ -262,7 +262,8 @@ void main() {
         expect(cells[r]!['reason'], isNotEmpty, reason: r);
       }
     }
-    for (final r in ['steps', 'movement', 'naps', 'strain', 'calories']) {
+    expect(cells['steps']!['reason'], Why.noDeviceSteps.name);
+    for (final r in ['movement', 'naps', 'strain', 'calories']) {
       expect(cells[r]!['reason'], Why.notDecoded.name, reason: r);
     }
 
@@ -504,6 +505,6 @@ void main() {
     expect(caps['resting_hr'], MetricClass.ours);
     expect(caps['hrv'], MetricClass.ours);
     expect(caps['spo2'], MetricClass.device);
-    expect(caps['steps'], MetricClass.unavailable);
+    expect(caps['steps'], MetricClass.ours);
   });
 }

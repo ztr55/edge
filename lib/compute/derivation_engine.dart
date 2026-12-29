@@ -2092,7 +2092,12 @@ import 'vendor_sleep.dart';
 // a report that was right already. And a rest that began after the ring had paused
 // (oura_inputs.dart kOuraReportGapSec) no longer makes a report a part of a longer
 // night: a rest soon after getting up could. Days of other devices do not move.
-const int kAlgoVersion = 153;
+// 153 → 154: an Oura ring's own step count (its 0x50 records, protocol 2aef9db) is a
+// day's steps when it is more than the phone's, as on every other wearable that
+// counts (canonical.dart wearableDaySteps); never added to it. The ring sends a
+// count per record, so a day's are summed (oura_inputs.dart ouraStepSum). Only from
+// records synced since. Days of other devices do not move.
+const int kAlgoVersion = 154;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -2432,7 +2437,9 @@ const String kAnalyticsPin = '17fc3d07ca92f9ea137b617b396a2822738c437f';
 // REPIN @ b94caa4: ztr55/protocol oura/ring5 (fork), one commit on top of
 // 26df179: questions about the ring itself. NO kAlgoVersion bump: nothing derived
 // reads the answers.
-const String kProtocolPin = 'b94caa4d9cc328a571585e404f53948ce8d20c7b';
+// REPIN @ 2aef9db: ztr55/protocol oura/ring5 (fork), one commit on top of b94caa4:
+// decodeActivityInfo. An addition; the bump is 153 → 154.
+const String kProtocolPin = '2aef9dbb8081a00556d6617b2bcdf486c007f2cf';
 
 // Fold idempotency, the minimum-nights warm-up, and legacy-payload handling
 // all live in SleepProfilePolicy (pure, unit-tested) — see
