@@ -1454,6 +1454,81 @@ class NightStack extends CustomPainter implements GuidePlot {
       o.cursor != cursor;
 }
 
+/// Movement through a night as bars in three heights, on the [NightStack] clock:
+/// drawn under it, over the same width, with the same cursor.
+///
+/// A STILL STRETCH AND A MISSING ONE ARE NOT THE SAME MARK, as in [DayLanes]:
+/// still keeps the hairline at the foot, and a stretch nobody measured changes the
+/// ground.
+class MovementLane extends CustomPainter implements GuidePlot {
+  @override
+  Color get guideLineColor => C.domMove;
+
+  /// The stretches as (from, to) fractions of the plot and their level: 0 still, 1
+  /// to 3 the bar heights, null for one with too little recorded.
+  final List<(double, double, int?)> bars;
+
+  /// The surface's palette — the ground colour and the solved ink.
+  final P p;
+
+  /// As [NightStack.selectedX].
+  final double? selectedX;
+
+  MovementLane(this.bars, this.p, {this.selectedX});
+
+  /// The lane's height, a [NightStack] lane's.
+  static const height = 44.0;
+
+  @override
+  void paint(Canvas cv, Size s) {
+    if (s.width <= 0 || s.height <= 0) return;
+    final ink = p.on(C.domMove);
+    final ground = Paint()..color = p.card2;
+    final watched = Paint()..color = ink.withValues(alpha: .40);
+    // The room a [NightStack] lane leaves above and below its line.
+    final foot = s.height - 6, top = s.height - 14;
+    double x(double f) => f.clamp(0.0, 1.0) * s.width;
+    // One mark per run of stretches that touch: drawn one by one, their smoothed
+    // edges show as a seam at every join.
+    for (var i = 0, j = 0; i < bars.length; i = j) {
+      final known = bars[i].$3 != null;
+      for (j = i + 1; j < bars.length; j++) {
+        if ((bars[j].$3 != null) != known) break;
+        if ((bars[j].$1 - bars[j - 1].$2) * s.width > .01) break;
+      }
+      final l = x(bars[i].$1), r = x(bars[j - 1].$2);
+      if (r <= l) continue;
+      known
+          ? cv.drawRect(Rect.fromLTRB(l, foot - 1, r, foot), watched)
+          : cv.drawRect(Rect.fromLTRB(l, 0, r, s.height), ground);
+    }
+    for (final (a, b, level) in bars) {
+      if (level == null || level <= 0) continue;
+      final l = x(a), r = x(b);
+      if (r <= l) continue;
+      cv.drawRect(
+        Rect.fromLTRB(
+            l, foot - min(level, 3) / 3 * top, max(r - .5, l + 1), foot),
+        Paint()..color = ink,
+      );
+    }
+    final at = selectedX?.clamp(0.0, 1.0);
+    if (at != null) {
+      cv.drawLine(
+        Offset(s.width * at, 0),
+        Offset(s.width * at, s.height),
+        Paint()
+          ..strokeWidth = 2
+          ..color = p.ink,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant MovementLane o) =>
+      o.bars != bars || o.selectedX != selectedX || o.p.dark != p.dark;
+}
+
 /// The context behind a day's curve: when you were asleep, when you worked
 /// out, when you were moving, and when nothing was recorded at all.
 ///

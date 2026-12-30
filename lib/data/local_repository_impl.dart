@@ -1302,6 +1302,10 @@ class LocalRepositoryImpl extends LocalRepository {
       // score ENMO 1.0 — maximal restlessness out of no data), and a day that
       // produced no map at all must not arrive as a flat calm night.
       'restlessness_map': ?b['restlessness_map'],
+      // The same question answered by a device that names a level per 30 s and
+      // keeps its acceleration to itself (`oura_inputs.ouraMovementNight`): 0 still
+      // to 3 active per 5 minutes, null where too little was recorded.
+      'movement_night': ?b['movement_night'],
       // Charging inside this sleep window — {present:false}, or present with
       // minutes/spans/note. A battery-pack swap leaves the strap on the wrist,
       // so `wear` correctly reads "worn" through it and nothing else on this

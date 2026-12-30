@@ -9092,6 +9092,26 @@
   "@sleepDetailSkinTemp": {
     "description": "Chart lane legend label for skin temperature."
   },
+  "sleepDetailMovement": "การเคลื่อนไหว",
+  "@sleepDetailMovement": {
+    "description": "Label for the movement lane of the overnight signals chart: how much you moved in bed, awake or asleep."
+  },
+  "sleepDetailMovementStill": "นิ่ง",
+  "@sleepDetailMovementStill": {
+    "description": "Movement level 0 of 4 for 5 minutes in bed: no movement worth a bar."
+  },
+  "sleepDetailMovementRestless": "กระสับกระส่าย",
+  "@sleepDetailMovementRestless": {
+    "description": "Movement level 1 of 4 for 5 minutes in bed: small movements."
+  },
+  "sleepDetailMovementTossing": "พลิกตัวไปมา",
+  "@sleepDetailMovementTossing": {
+    "description": "Movement level 2 of 4 for 5 minutes in bed: tossing and turning."
+  },
+  "sleepDetailMovementActive": "เคลื่อนไหวมาก",
+  "@sleepDetailMovementActive": {
+    "description": "Movement level 3 of 4 for 5 minutes in bed: moving most of the time."
+  },
   "sleepDetailSleepNeedNotEstablished": "ยังระบุความต้องการนอนไม่ได้",
   "@sleepDetailSleepNeedNotEstablished": {
     "description": "Status card title when sleep need has not yet been established."

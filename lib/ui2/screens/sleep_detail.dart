@@ -341,6 +341,25 @@ class SleepData {
     return (true, st[_indexAt(ts, t)]);
   }
 
+  /// The night's movement as `(start, end, level)` in epoch seconds, a stretch per
+  /// 5 minutes from the start of the night: 0 still to 3 active, null where too
+  /// little was recorded. Empty on a night whose device names no levels.
+  List<(int, int, int?)> get movement {
+    final m = night['movement_night'];
+    if (m is! Map) return const [];
+    final from = m['start_ts'], to = m['end_ts'], step = m['bar_sec'];
+    final levels = m['levels'];
+    if (from is! int || to is! int || step is! int || step <= 0 ||
+        levels is! List) {
+      return const [];
+    }
+    return [
+      for (final (i, x) in levels.indexed)
+        (from + i * step, math.min(from + (i + 1) * step, to),
+            x is num ? x.round() : null),
+    ];
+  }
+
   static int _indexAt(List<int> ts, int t) {
     var lo = 0;
     for (var i = 0; i < ts.length; i++) {
@@ -1852,6 +1871,21 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
           : sleepReadingText(l, places == 0 ? v.round() : v, places, unit);
     }
 
+    final movement = d.movement;
+    String? movementAt() {
+      for (final (from, to, level) in movement) {
+        if (t < from || t > to || (t == to && to != movement.last.$2)) continue;
+        return switch (level) {
+          null => null,
+          0 => l?.sleepDetailMovementStill ?? 'Still',
+          1 => l?.sleepDetailMovementRestless ?? 'Restless',
+          2 => l?.sleepDetailMovementTossing ?? 'Tossing',
+          _ => l?.sleepDetailMovementActive ?? 'Active',
+        };
+      }
+      return null;
+    }
+
     return [
       if (recorded('hr'))
         ChartPanelCell(l?.sleepDetailHeartRate ?? 'Heart rate',
@@ -1869,6 +1903,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                 ? null
                 : sleepScrubTempDelta(at('skin_temp')!,
                     centiC: d.timeline['skin_temp_centi_c'] == true)),
+      if (movement.isNotEmpty)
+        ChartPanelCell(l?.sleepDetailMovement ?? 'Movement',
+            color: p.on(C.domMove), value: movementAt()),
     ];
   }
 
@@ -2477,6 +2514,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         resp = stamped('resp'),
         temp = stamped('skin_temp');
     final all = [...hr, ...hrv, ...resp, ...temp];
+    final movement = d.movement;
 
     // The night's own nocturnal summary — measured, and until now shown
     // nowhere on the screen that owns it.
@@ -2502,7 +2540,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
             sleepReadingText(loc, respV, 1, 'br/min'), C.teal),
     ];
 
-    if (all.isEmpty) {
+    if (all.isEmpty && movement.isEmpty) {
       return summary.isEmpty
           ? _noOvernightLines(c)
           : Surface(child: InlineMetrics(summary));
@@ -2514,13 +2552,15 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     // The window is the night the axis labels name, and the column count is the
     // densest lane, capped: past ~a column per pixel the extra buckets only add
     // holes.
-    var t0 = (n['onset_ts'] as num?)?.round() ??
-        all.map((e) => e.$1).reduce((a, b) => a < b ? a : b);
-    var t1 = (n['wake_ts'] as num?)?.round() ??
-        all.map((e) => e.$1).reduce((a, b) => a > b ? a : b);
+    final times = [
+      for (final (t, _) in all) t,
+      if (movement.isNotEmpty) ...[movement.first.$1, movement.last.$2],
+    ];
+    var t0 = (n['onset_ts'] as num?)?.round() ?? times.reduce(math.min);
+    var t1 = (n['wake_ts'] as num?)?.round() ?? times.reduce(math.max);
     if (t1 <= t0) {
-      t0 = all.map((e) => e.$1).reduce((a, b) => a < b ? a : b);
-      t1 = all.map((e) => e.$1).reduce((a, b) => a > b ? a : b);
+      t0 = times.reduce(math.min);
+      t1 = times.reduce(math.max);
     }
     // The bucket width is set by the SPARSEST lane, not the densest.
     //
@@ -2623,7 +2663,23 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     lane(temp, loc?.sleepDetailSkinTemp ?? 'Skin temp', 'rel', p.on(C.orange),
         format: axisFixed, range: false);
 
-    if (series.isEmpty) {
+    // Movement is a level per stretch, not a line: its own lane under the others,
+    // placed by its own times, so it covers the night from bedtime on.
+    final bars = t1 <= t0
+        ? const <(double, double, int?)>[]
+        : [
+            for (final (from, to, level) in movement)
+              if (to > t0 && from < t1)
+                ((from - t0) / (t1 - t0), (to - t0) / (t1 - t0), level),
+          ];
+    if (bars.isNotEmpty) {
+      legend.add((loc?.sleepDetailMovement ?? 'Movement', p.on(C.domMove)));
+      if (bars.any((b) => b.$3 == null)) {
+        legend.add((loc?.dayTimelineNotRecorded ?? 'Not recorded', p.card2));
+      }
+    }
+
+    if (series.isEmpty && bars.isEmpty) {
       return summary.isEmpty
           ? _noOvernightLines(c)
           : Surface(child: InlineMetrics(summary));
@@ -2632,6 +2688,22 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         n['wake_ts'] is num &&
         t0 == (n['onset_ts'] as num).round() &&
         t1 == (n['wake_ts'] as num).round();
+    final cursorX = linked ? _fracIn(_scrubT, (t0, t1)) : null;
+    final lines = CustomPaint(
+        size: Size.infinite,
+        painter: NightStack(series, colors,
+            axes: axes, selectedX: cursorX, cursor: linked ? p.ink : null));
+    final plot = bars.isEmpty
+        ? lines
+        : Column(children: [
+            if (series.isNotEmpty) Expanded(child: lines),
+            SizedBox(
+              height: MovementLane.height,
+              child: CustomPaint(
+                  size: Size.infinite,
+                  painter: MovementLane(bars, p, selectedX: cursorX)),
+            ),
+          ]);
     return Surface(
       child: Column(children: [
         if (summary.isNotEmpty) ...[
@@ -2641,7 +2713,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         ChartFrame(
           title: loc?.sleepDetailThroughTheNight ?? 'Through the night',
           unit: units.join(' · '),
-          height: 44.0 * series.length + 20,
+          height: 44.0 * series.length +
+              (bars.isEmpty ? 0 : MovementLane.height) +
+              20,
           xLabels: [
             clockOfTs(n['onset_ts'] as num?),
             clockOfTs(n['wake_ts'] as num?),
@@ -2656,7 +2730,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
           // makes the two time bases one.
           child: linked
               ? Scrubber(
-                  value: _fracIn(_scrubT, (t0, t1)),
+                  value: cursorX,
                   onChanged: (v) =>
                       setState(() => _scrubT = _instantAt(v, (t0, t1))),
                   label: loc?.sleepDetailThroughTheNight ?? 'Through the night',
@@ -2666,16 +2740,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                     return _scrubSays(
                         c, p, d, _scrubBase(c, clockOfTs(t), known, stage), t);
                   },
-                  child: CustomPaint(
-                      size: Size.infinite,
-                      painter: NightStack(series, colors,
-                          axes: axes,
-                          selectedX: _fracIn(_scrubT, (t0, t1)),
-                          cursor: p.ink)),
+                  child: plot,
                 )
-              : CustomPaint(
-                  size: Size.infinite,
-                  painter: NightStack(series, colors, axes: axes)),
+              : plot,
         ),
         if (linked) _scrubPanel(c, p, d, n),
       ]),

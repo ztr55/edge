@@ -4387,6 +4387,11 @@
   "sleepDetailLowest": "МИНИМУМ",
   "sleepDetailBreathingCaps": "ДЫХАНИЕ",
   "sleepDetailSkinTemp": "Температура кожи",
+  "sleepDetailMovement": "Движение",
+  "sleepDetailMovementStill": "Покой",
+  "sleepDetailMovementRestless": "Беспокойство",
+  "sleepDetailMovementTossing": "Ворочание",
+  "sleepDetailMovementActive": "Активность",
   "sleepDetailSleepNeedNotEstablished": "Потребность во сне не определена",
   "sleepDetailYourNeedIs": "Ваша потребность — {need}",
   "@sleepDetailYourNeedIs": {
