@@ -1057,8 +1057,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "17fc3d07ca92f9ea137b617b396a2822738c437f"
-      resolved-ref: "17fc3d07ca92f9ea137b617b396a2822738c437f"
+      ref: "480602aad4eeb21005dad1592a571fec6d71bcd6"
+      resolved-ref: "480602aad4eeb21005dad1592a571fec6d71bcd6"
       url: "https://github.com/ztr55/analytics.git"
     source: git
     version: "1.0.0"
@@ -1066,8 +1066,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "2aef9dbb8081a00556d6617b2bcdf486c007f2cf"
-      resolved-ref: "2aef9dbb8081a00556d6617b2bcdf486c007f2cf"
+      ref: "5d546558fad42dcb4b6e950280555829cb540d2b"
+      resolved-ref: "5d546558fad42dcb4b6e950280555829cb540d2b"
       url: "https://github.com/ztr55/protocol.git"
     source: git
     version: "1.0.0"

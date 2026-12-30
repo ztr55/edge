@@ -294,6 +294,10 @@ class OuraAdapter extends BandAdapter {
   /// Same lifecycle as [_held].
   final List<(int ds, int startDs, int endDs)> _heldBedtimes = [];
 
+  /// Movement timelines waiting for an origin: the levels, the last one ending as
+  /// the record was written. Same lifecycle as [_held].
+  final List<(int ds, List<int> levels)> _heldMovement = [];
+
   /// Hypnogram pages waiting for an origin, keyed by (sleep period, page
   /// index). Same lifecycle as [_held]. `0x4e` and `0x5a` are pages of ONE
   /// buffer, so a later page with the same index REPLACES the earlier one
@@ -653,6 +657,7 @@ class OuraAdapter extends BandAdapter {
             for (final h in _heldBeats) h.$1,
             for (final h in _heldValues) h.$1,
             for (final h in _heldBedtimes) h.$1,
+            for (final h in _heldMovement) h.$1,
             for (final h in _heldStages.values) h.$1,
           ]) {
             if (ds < persist) persist = ds;
@@ -1051,6 +1056,7 @@ class OuraAdapter extends BandAdapter {
         _beatEndMs.clear();
         _heldValues.clear();
         _heldBedtimes.clear();
+        _heldMovement.clear();
         _heldStages.clear();
         _anchorFromRun = false;
         _anchorBoot = null;
@@ -1159,6 +1165,9 @@ class OuraAdapter extends BandAdapter {
           // be a night is the reader's question (`vendorNightRejection`).
           final bed = decodeBedtimePeriod(e);
           if (bed != null) _heldBedtimes.add((e.tsDs, bed.$1, bed.$2));
+        case kOuraEvtMovementTimeline:
+          final levels = decodeMovementTimeline(e);
+          if (levels != null) _heldMovement.add((e.tsDs, levels));
         case kOuraEvtSleepPhaseDetails:
         case kOuraEvtSleepPhaseData:
           // The ring's own staging, one page of the night's buffer. Pages 0..35
@@ -1195,7 +1204,7 @@ class OuraAdapter extends BandAdapter {
       yield VendorScalars([...stageRows, ...values]);
     }
     // EVERY event frame is archived, including the ones just decoded and every
-    // one that was not. Steps, motion and raw PPG live in here undecoded, and
+    // one that was not. Most motion and the raw PPG live in here undecoded, and
     // that is the point: the bytes are banked now so a decoder written once
     // their layout is known can be run over them (owner rulings R1-R3).
     yield SampleBatch(samples, raw: got.raw);
@@ -1300,6 +1309,20 @@ class OuraAdapter extends BandAdapter {
       bedtimes.add(VendorEpoch(msOf(start) ~/ 1000, msOf(end) ~/ 1000, 'light'));
     }
     _heldBedtimes.clear();
+    // One row per level, at the second it ended. The steps of a record a sync
+    // closed early lie up to 30 s before that; the next record would tell, but a
+    // record must land on the same seconds whenever it is read.
+    for (final (ds, levels) in _heldMovement) {
+      final end = msOf(ds) ~/ 1000;
+      for (final (i, level) in levels.indexed) {
+        samples.add(NeutralSample(
+          anchor: TimeAnchor.measured,
+          tsEpoch: end - (levels.length - 1 - i) * kOuraMovementStepSec,
+          movementLevel: level,
+        ));
+      }
+    }
+    _heldMovement.clear();
     // A page's stage minutes are stamped at the page's own decisecond, the
     // one stamp no batch boundary, interrupted sync or re-read can move: a
     // re-read page REPLACEs its own row. Stamped at a period's last page

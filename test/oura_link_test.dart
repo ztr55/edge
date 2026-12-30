@@ -358,6 +358,7 @@ void main() {
     'sleep stages': _event(kOuraEvtSleepPhaseData, 1200, _hex('000055aaff')),
     'spo2': _event(kOuraEvtSpo2, 1200, [0, 97, 97, 0xff]),
     'hrv': _event(kOuraEvtHrv, 1200, [0, 50]),
+    'movement': _event(kOuraEvtMovementTimeline, 1200, [0, 0x40]),
   };
   for (final MapEntry(:key, :value) in heldOnly.entries) {
     test('the cursor stops at the reading while only $key wait for an anchor', () async {

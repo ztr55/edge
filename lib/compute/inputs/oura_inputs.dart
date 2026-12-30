@@ -32,8 +32,12 @@
 //     served beside ours, never read here.
 //   * its step counts (`observation` 'steps', one per record) -> the day's steps
 //     when they are more than the phone's ([ouraStepSum]).
-// Its motion and raw PPG are banked verbatim in `raw_archive` and not
-// decoded, so the rows resting on them are unavailable with [Why.notDecoded].
+//   * its movement level per 30 s (`decoded_onehz.dev_movement_level`) -> the bars
+//     of the night's movement chart ([ouraMovementNight]), and nothing else. The
+//     rows that hold only that are no reading ([kReadingRowSql]).
+// The rest of its motion and its raw PPG are banked verbatim in `raw_archive`
+// and not decoded, so the rows resting on them are unavailable with
+// [Why.notDecoded].
 // None of it has met a real ring (rule R6): the flag stays off by default.
 
 import 'dart:math' as math;
@@ -289,6 +293,7 @@ Future<int> _newestRowSec(String deviceId) async {
   final newest = await (await LocalDb.instance).rawQuery(
     'SELECT MAX(t) AS t FROM ('
     'SELECT MAX(ts_ms) AS t FROM decoded_onehz WHERE device_id = ? '
+    'AND $kReadingRowSql '
     'UNION ALL SELECT MAX(ts_ms) FROM decoded_rr WHERE device_id = ?)',
     [deviceId, deviceId],
   );
@@ -375,6 +380,45 @@ Future<VendorNight?> ouraNight(String deviceId, int from, int to) async {
         );
 }
 
+/// The method of [ouraMovementNight].
+const String kOuraMovementMethod = 'device_levels_30s';
+
+/// How much the wearer of ring [deviceId] moved over the night in [window] (a
+/// stored sleep window: its envelope, or its value), a level per 5 minutes off the
+/// ring's own per 30 s ([ana.movementBars]): 0 still to 3 active, null where too
+/// little is known. Null with no window, or no level in it.
+///
+/// Its own shape, not our `restlessness`: that is read off acceleration, which the
+/// ring keeps to itself. It covers the time in bed, asleep or not.
+Future<Map<String, Object?>?> ouraMovementNight(
+    String deviceId, Object? window) async {
+  final v = window is Map && window['value'] is Map ? window['value'] : window;
+  if (v is! Map) return null;
+  final on = v['onset_ms'], off = v['offset_ms'];
+  if (on is! num || off is! num) return null;
+  final from = (on / 1000).round(), to = (off / 1000).round();
+  final rows = await (await LocalDb.instance).rawQuery(
+    'SELECT rec_ts, dev_movement_level AS x FROM decoded_onehz '
+    'WHERE device_id = ? AND device_family = ? AND rec_ts >= ? '
+    'AND rec_ts <= ? AND dev_movement_level IS NOT NULL ORDER BY rec_ts',
+    [deviceId, kOuraFamily, from, to + ana.kMovementStepSec],
+  );
+  final bars = ana.movementBars(
+    [for (final r in rows) (r['x'] as num).toInt()],
+    [for (final r in rows) (r['rec_ts'] as num).toInt()],
+    fromSec: from,
+    toSec: to,
+  );
+  if (bars.every((b) => b.level == null)) return null;
+  return {
+    'method': kOuraMovementMethod,
+    'start_ts': from,
+    'end_ts': to,
+    'bar_sec': ana.kMovementBarSec,
+    'levels': [for (final b in bars) b.level?.index],
+  };
+}
+
 /// Oura's column of the metric x device table (PLAN §3b, §8), as served.
 final Map<String, Cell> kOuraColumn = {
   // The ring's own: the night it staged, the time in bed it reported, or the
@@ -388,8 +432,8 @@ final Map<String, Cell> kOuraColumn = {
     ourMethod: 'device_stages',
     reason: Why.noNight,
   ),
-  // The ring's own stages. Ours beside them needs its motion, whose window
-  // and scale are not pinned, so it is not decoded.
+  // The ring's own stages. Ours beside them needs its motion, of which only a
+  // level per 30 s is decoded.
   'sleep_stages': Cell(device: 'deep_min', reason: Why.noStagedNight),
   'naps': const Cell(reason: Why.notDecoded),
   'sleep_debt_need_sri': Cell(

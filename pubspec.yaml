@@ -304,7 +304,9 @@ dependencies:
       # firmware, battery, model, size and feature status. An addition.
       # REPIN: ztr55/protocol oura/ring5 @ 2aef9db, one commit on top:
       # decodeActivityInfo (steps and activity levels). An addition.
-      ref: 2aef9dbb8081a00556d6617b2bcdf486c007f2cf
+      # REPIN: ztr55/protocol oura/ring5 @ 5d54655, one commit on top:
+      # decodeMovementTimeline (a movement level per 30 s). An addition.
+      ref: 5d546558fad42dcb4b6e950280555829cb540d2b
   openstrap_analytics:
     git:
       url: https://github.com/ztr55/analytics.git
@@ -581,7 +583,9 @@ dependencies:
       # e3836c2. Adds hrFromBeats (heart rate per window from beat intervals);
       # no existing output changes. Back to OpenStrap/analytics once it is merged
       # there.
-      ref: 17fc3d07ca92f9ea137b617b396a2822738c437f
+      # REPIN: oura/ring5 @ 480602a, one commit on top of it. Adds
+      # movementBars; no existing output changes.
+      ref: 480602aad4eeb21005dad1592a571fec6d71bcd6
 
   # BLE — flutter_blue_plus is the maintained cross-platform GATT client.
   flutter_blue_plus: ^1.36.8

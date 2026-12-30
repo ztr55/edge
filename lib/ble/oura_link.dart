@@ -1075,7 +1075,7 @@ class OuraLink {
   }
 
   /// Bank one frame verbatim, decoded or not (owner rulings R1-R3): the
-  /// steps, motion and raw PPG are in here undecoded, and the bytes are
+  /// most motion and the raw PPG are in here undecoded, and the bytes are
   /// banked now so a decoder written once their layout is known can be run
   /// over them.
   ArchiveRecord? _buildArchiveRow(List<int> bytes, int capturedAtMs) {
