@@ -2466,7 +2466,7 @@ class LocalRepositoryImpl extends LocalRepository {
     // One-row PK seek; MIN(rec_ts) scanned the device's whole history.
     final oldestRow = await db.rawQuery(
       'SELECT ts_ms FROM decoded_onehz WHERE device_id = ? '
-      'ORDER BY ts_ms LIMIT 1',
+      'AND $kReadingRowSql ORDER BY ts_ms LIMIT 1',
       [deviceId],
     );
     final oldestMs = (oldestRow.firstOrNull?['ts_ms'] as num?)?.toInt();

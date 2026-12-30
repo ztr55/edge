@@ -264,6 +264,21 @@ List<T> _sessionWindowRowsFor<T extends Map<String, Object?>>(
 /// widen [derivableSourceSql] and must NOT widen this one.
 const String kPrimaryBandSourceSql = 'source IS NULL';
 
+/// SQL fragment leaving out the `decoded_onehz` rows that hold nothing but a
+/// device's own movement level. Such a row says the device logged a step, not that
+/// a heart rate or a temperature reached us at that second, and it runs on through
+/// hours that have neither: counted as the newest reading, it makes a night look
+/// over, and a sync look further along, than it is.
+///
+/// For the reads that take ANY row as evidence; one that names its column
+/// (`hr > 0`) needs none. A second with beats has a row too, empty but for them,
+/// and still counts.
+const String kReadingRowSql =
+    '(dev_movement_level IS NULL OR hr IS NOT NULL OR skin_temp_c IS NOT NULL '
+    'OR dev_rmssd_ms IS NOT NULL OR dev_resp_brpm IS NOT NULL '
+    'OR EXISTS (SELECT 1 FROM decoded_rr r WHERE r.device_id = '
+    'decoded_onehz.device_id AND r.ts_ms = decoded_onehz.ts_ms))';
+
 /// The keyset cursor's start when a restore pages a backup table by rowid.
 /// Below every rowid, not 0: a table keyed on its own INTEGER column has that
 /// column as its rowid, so a row can sit at 0 or below (alarm_schedule's
@@ -2065,6 +2080,11 @@ class LocalDb {
       // report it.
       'dev_rmssd_ms': 'REAL',
       'dev_resp_brpm': 'REAL',
+      // A wearable's OWN movement level for the 30 s that end at this second
+      // ([NeutralSample.movementLevel]), 0 still to 3 active. Often alone on its
+      // row: a query that takes any row for a reading of its wearer leaves those
+      // out with [kReadingRowSql]. Null where the device named none.
+      'dev_movement_level': 'INTEGER',
     };
     final have = await _columnsOf(db, 'decoded_onehz');
     if (have.isEmpty) return; // table not created yet — the DDL carries them
@@ -3751,7 +3771,7 @@ class LocalDb {
   static Future<int?> newestReadingSec(String id) async {
     final rows = await (await instance).rawQuery(
         'SELECT rec_ts FROM decoded_onehz WHERE device_id = ? '
-        'ORDER BY ts_ms DESC LIMIT 1',
+        'AND $kReadingRowSql ORDER BY ts_ms DESC LIMIT 1',
         [id]);
     return rows.isEmpty ? null : (rows.first['rec_ts'] as num?)?.toInt();
   }
@@ -8309,6 +8329,7 @@ class LocalDb {
         'skin_temp_c': n.skinTempC,
         'dev_rmssd_ms': n.deviceRmssdMs,
         'dev_resp_brpm': n.deviceRespBrpm,
+        'dev_movement_level': n.movementLevel,
         'device_family': deviceFamily,
         'source': deviceFamily,
       },
@@ -8318,10 +8339,12 @@ class LocalDb {
       'UPDATE decoded_onehz SET hr = COALESCE(?, hr), '
       'skin_temp_c = COALESCE(?, skin_temp_c), '
       'dev_rmssd_ms = COALESCE(?, dev_rmssd_ms), '
-      'dev_resp_brpm = COALESCE(?, dev_resp_brpm), rec_ts = ?, counter = 0, '
+      'dev_resp_brpm = COALESCE(?, dev_resp_brpm), '
+      'dev_movement_level = COALESCE(?, dev_movement_level), '
+      'rec_ts = ?, counter = 0, '
       'device_family = ?, source = ? WHERE device_id = ? AND ts_ms = ?',
-      [n.hr, n.skinTempC, n.deviceRmssdMs, n.deviceRespBrpm, recTs,
-          deviceFamily, deviceFamily, deviceId, recTs * 1000],
+      [n.hr, n.skinTempC, n.deviceRmssdMs, n.deviceRespBrpm, n.movementLevel,
+          recTs, deviceFamily, deviceFamily, deviceId, recTs * 1000],
     );
     var ops = 2;
     // A sample with no heart side (a temperature record) leaves the second's
@@ -15858,7 +15881,7 @@ class LocalDb {
     final hi = (await db.rawQuery(
       'SELECT MAX(rec_ts) AS hi FROM decoded_onehz WHERE rec_ts > 0 '
       'AND (${derivableSourceSql()}'
-      '${wearable != null ? ' OR source = ?' : ''})',
+      '${wearable != null ? ' OR source = ?' : ''}) AND $kReadingRowSql',
       [?wearable],
     )).first['hi'];
     final oneHz =

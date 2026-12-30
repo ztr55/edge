@@ -167,6 +167,13 @@ class NeutralSample {
   final double? deviceRmssdMs;
   final double? deviceRespBrpm;
 
+  /// The device's OWN level of movement for the 30 s that end at this second: 0
+  /// still, 1 restless, 2 tossing and turning, 3 active; or null when it named
+  /// none. A device that keeps its acceleration to itself reports this instead.
+  /// It lands in `decoded_onehz.dev_movement_level`; still is a reading, so a
+  /// second without one is never 0.
+  final int? movementLevel;
+
   /// Anything the band emitted that we do not have a column for, under the
   /// band's OWN name for it (owner rulings R1-R3: capture everything, decide
   /// what to do with it later). Never an input to a derivation, never in a
@@ -194,6 +201,7 @@ class NeutralSample {
     this.skinTempC,
     this.deviceRmssdMs,
     this.deviceRespBrpm,
+    this.movementLevel,
     this.vendor = const <String, Object?>{},
     this.beatTsMs,
     this.gapMs = 0,
