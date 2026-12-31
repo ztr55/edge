@@ -36,6 +36,7 @@ import '../../state/vitals_only.dart';
 import '../../models/metric.dart';
 import '../profile/devices.dart' show DeviceFilter;
 import '../profile/profile.dart' show ProfileAvatar;
+import '../profile/wearable_numbers.dart' show WearableDisplay;
 import '../ui2.dart';
 import 'home_screen.dart';
 import 'investigate.dart';
@@ -358,6 +359,35 @@ class SleepData {
         (from + i * step, math.min(from + (i + 1) * step, to),
             x is num ? x.round() : null),
     ];
+  }
+
+  /// How a time in bed divides, ESTIMATED from the device's movement: minutes
+  /// asleep, awake and unknown, and percent asleep. Null on a night without an
+  /// estimate, and on one that has a time asleep of its own.
+  ///
+  /// The minutes are rounded to 5, and ADD UP to the time in bed rounded to 5: awake
+  /// is what the other two leave. Rounded each for itself, the two could miss the
+  /// time in bed printed above them by 5 minutes. The percentage is off the exact
+  /// figures.
+  ({int asleep, int awake, int unknown, int percent})? get sleepEstimate {
+    final e = night['sleep_estimate'];
+    if (!inBedOnly || e is! Map) return null;
+    final bed = e['in_bed_sec'], asleep = e['asleep_sec'];
+    final unknown = e['unknown_sec'], percent = e['efficiency_pct'];
+    if (bed is! num || bed <= 0 || asleep is! num || unknown is! num ||
+        percent is! num) {
+      return null;
+    }
+    int five(num sec) => (sec / 300).round() * 5;
+    final whole = five(bed);
+    final slept = math.min(five(asleep), whole);
+    final gone = math.min(five(unknown), whole - slept);
+    return (
+      asleep: slept,
+      awake: whole - slept - gone,
+      unknown: gone,
+      percent: percent.round(),
+    );
   }
 
   static int _indexAt(List<int> ts, int t) {
@@ -697,6 +727,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   void initState() {
     super.initState();
     VitalsOnlyMode.instance.addListener(_onNoScores);
+    WearableDisplay.instance.addListener(_onNoScores);
     _day = widget.day;
     if (widget.data != null) {
       _d = widget.data;
@@ -706,7 +737,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  /// Settings › Vitals only flipped: reword the duration row now.
+  /// Settings › Vitals only, or whether to show estimates, flipped: redraw now.
   void _onNoScores() {
     if (mounted) setState(() {});
   }
@@ -714,6 +745,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   @override
   void dispose() {
     VitalsOnlyMode.instance.removeListener(_onNoScores);
+    WearableDisplay.instance.removeListener(_onNoScores);
     super.dispose();
   }
 
@@ -1033,7 +1065,8 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
 
       // ── 3 · WHAT IT WAS MADE OF ──
       Section(l?.sleepDetailStagesSection ?? 'Stages',
-          _stages(c, p, _deviceNight(d) ?? n, device: _deviceNight(d) != null)),
+          _stages(c, p, d, _deviceNight(d) ?? n,
+              device: _deviceNight(d) != null)),
 
       // ── 4 · AGAINST THE USER'S OWN NIGHTS ──
       if (_versusUsual(c, p, d, n) case final versus?)
@@ -1076,8 +1109,12 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     ]);
   }
 
+  /// The night's [SleepData.sleepEstimate], unless Settings hides estimates.
+  ({int asleep, int awake, int unknown, int percent})? _estimate(SleepData d) =>
+      WearableDisplay.instance.showEstimates ? d.sleepEstimate : null;
+
   /// Total sleep, when it ran, and the two ratios that qualify it. Everything
-  /// here is measured; nothing is a judgement.
+  /// here is measured, or says that it is estimated; nothing is a judgement.
   Widget _answer(BuildContext c, P p, SleepData d, Map<String, dynamic> n) {
     final l = AppLocalizations.of(c);
     final tst = n['duration_min'] as num?;
@@ -1140,6 +1177,29 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                   : (l?.sleepDetailAsleep ?? 'ASLEEP'),
                   _pct(eff * 100), C.green),
           ]),
+        ],
+        if (_estimate(d) case final e?) ...[
+          const SizedBox(height: S.x4),
+          Pill(l?.wearableEstimated ?? 'Estimated', C.orange),
+          const SizedBox(height: S.x3),
+          InlineMetrics([
+            (l?.sleepDetailEstimateAsleep ?? 'ASLEEP', hm(e.asleep), C.indigo),
+            (l?.sleepDetailEstimateAwake ?? 'AWAKE', hm(e.awake), C.orange),
+            (l?.sleepDetailEstimateEfficiency ?? 'EFFICIENCY',
+                _pct(e.percent.toDouble()), C.green),
+          ]),
+          const SizedBox(height: S.x3),
+          Text(
+            [
+              l?.sleepDetailEstimateExplain ??
+                  'Estimated from your movement and rounded to 5 minutes. Lying awake '
+                      'quietly counts as sleep, so you may have slept less.',
+              if (e.unknown > 0)
+                l?.sleepDetailEstimateUnknown(hm(e.unknown)) ??
+                    'Not recorded: ${hm(e.unknown)}.',
+            ].join(' '),
+            style: F.over.copyWith(color: p.ink3, height: 1.5),
+          ),
         ],
         if (watched != null) ...[
           const SizedBox(height: S.x3),
@@ -1249,9 +1309,13 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
           if (bedtime) ...[
             const SizedBox(height: S.x2),
             Text(
-              l?.sleepDetailWindowBedtimeBody ??
-                  'It does not say when you were asleep, so no time asleep is '
-                      'shown.',
+              _estimate(d) == null
+                  ? (l?.sleepDetailWindowBedtimeBody ??
+                      'It does not say when you were asleep, so no time asleep '
+                          'is shown.')
+                  : (l?.sleepDetailWindowBedtimeEstimateBody ??
+                      'It does not say when you were asleep. The time asleep '
+                          'above is an estimate.'),
               style: F.cap.copyWith(color: p.ink3),
             ),
           ],
@@ -2206,7 +2270,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   /// already stated where the awakening count is, and `stageIntervals` publishes
   /// no interval for it. Inventing one here would be exactly the fabricated
   /// precision this item removes.
-  Widget _stages(BuildContext c, P p, Map<String, dynamic> n,
+  Widget _stages(BuildContext c, P p, SleepData d, Map<String, dynamic> n,
       {bool device = false}) {
     final l = AppLocalizations.of(c);
     // A device-staged night: the device counted its stages, so its own
@@ -2227,7 +2291,11 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     if (rows.isEmpty) {
       return StatusCard(
         l?.sleepDetailNoStageSplitTitle ?? 'No stage split for this night',
-        n['in_bed_only'] == true
+        n['in_bed_only'] == true && _estimate(d) != null
+            ? (l?.sleepDetailNoStagesEstimateBody ??
+                'Beyond your time in bed there is only the estimate above. This '
+                    'device\'s data is not enough to work out sleep stages yet.')
+            : n['in_bed_only'] == true
             ? (l?.sleepDetailNoStagesInBedBody ??
                 'Only your time in bed is known. This device\'s data is not '
                     'enough to work out sleep stages yet.')

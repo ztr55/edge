@@ -9169,6 +9169,39 @@
   "@sleepDetailWindowBedtimeBody": {
     "description": "Second line on that card: the device reports nothing about sleep itself."
   },
+  "sleepDetailEstimateAsleep": "ASLEEP",
+  "@sleepDetailEstimateAsleep": {
+    "description": "Sleep screen, a night of time in bed only: label over the estimated time asleep. Capitals, like the other labels in that row."
+  },
+  "sleepDetailEstimateAwake": "AWAKE",
+  "@sleepDetailEstimateAwake": {
+    "description": "Same row: label over the estimated time awake in bed."
+  },
+  "sleepDetailEstimateEfficiency": "EFFICIENCY",
+  "@sleepDetailEstimateEfficiency": {
+    "description": "Same row: label over the share of the time in bed spent asleep, in percent."
+  },
+  "sleepDetailEstimateExplain": "Estimated from your movement and rounded to 5 minutes. Lying awake quietly counts as sleep, so you may have slept less.",
+  "@sleepDetailEstimateExplain": {
+    "description": "Under those figures: what they are estimated from, how far they are rounded, and that lying awake without moving is counted as sleep."
+  },
+  "sleepDetailEstimateUnknown": "Not recorded: {time}.",
+  "@sleepDetailEstimateUnknown": {
+    "description": "Added to that when part of the night has no data. {time} is a duration such as '15m'.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sleepDetailWindowBedtimeEstimateBody": "It does not say when you were asleep. The time asleep above is an estimate.",
+  "@sleepDetailWindowBedtimeEstimateBody": {
+    "description": "Second line on the card for the device's time in bed, when an estimate of the time asleep is shown above."
+  },
+  "sleepDetailNoStagesEstimateBody": "Beyond your time in bed there is only the estimate above. This device's data is not enough to work out sleep stages yet.",
+  "@sleepDetailNoStagesEstimateBody": {
+    "description": "Stages section of such a night, when an estimate of the time asleep is shown above."
+  },
   "sleepDetailWindowRest": "Preliminary time in bed",
   "@sleepDetailWindowRest": {
     "description": "Line on the Sleep screen's window card while the night's start and end are only read off when a ring measured its wearer at rest."

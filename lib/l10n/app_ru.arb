@@ -4188,6 +4188,20 @@
   "sleepDetailTimeInBed": "Время в постели",
   "sleepDetailWindowBedtime": "Это время в постели сообщило ваше устройство",
   "sleepDetailWindowBedtimeBody": "Оно не сообщает, когда вы спали, поэтому длительность сна не показана.",
+  "sleepDetailEstimateAsleep": "СОН",
+  "sleepDetailEstimateAwake": "БОДРСТВОВАНИЕ",
+  "sleepDetailEstimateEfficiency": "ЭФФЕКТИВНОСТЬ",
+  "sleepDetailEstimateExplain": "Оценка по вашим движениям, округлена до 5 минут. Спокойное лежание без сна считается сном, поэтому вы могли спать меньше.",
+  "sleepDetailEstimateUnknown": "Не записано: {time}.",
+  "@sleepDetailEstimateUnknown": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sleepDetailWindowBedtimeEstimateBody": "Оно не сообщает, когда вы спали. Длительность сна выше — это оценка.",
+  "sleepDetailNoStagesEstimateBody": "Кроме времени в постели есть только оценка выше. Данных этого устройства пока недостаточно, чтобы определить стадии сна.",
   "sleepDetailWindowRest": "Предварительное время в постели",
   "sleepDetailWindowRestBody": "Определено по тому, когда устройство измеряло ваш пульс в покое. Когда придёт его собственная запись, она заменит эти данные.",
   "sleepDetailWindowAuto": "Стадии этого периода определены по сигналам",

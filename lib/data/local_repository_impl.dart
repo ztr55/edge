@@ -1306,6 +1306,9 @@ class LocalRepositoryImpl extends LocalRepository {
       // keeps its acceleration to itself (`oura_inputs.ouraMovementNight`): 0 still
       // to 3 active per 5 minutes, null where too little was recorded.
       'movement_night': ?b['movement_night'],
+      // How much of a time in bed was sleep, ESTIMATED from such a device's movement
+      // (`oura_inputs.ouraSleepEstimate`). Not `duration_min`: only Sleep shows it.
+      'sleep_estimate': ?b['sleep_estimate'],
       // Charging inside this sleep window — {present:false}, or present with
       // minutes/spans/note. A battery-pack swap leaves the strap on the wrist,
       // so `wear` correctly reads "worn" through it and nothing else on this
