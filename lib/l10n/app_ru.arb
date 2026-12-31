@@ -4200,7 +4200,7 @@
       }
     }
   },
-  "sleepDetailEstimateExplain": "Оценка по вашим движениям, округлена до 5 минут. Спокойное лежание без сна считается сном, поэтому вы могли спать меньше.",
+  "sleepDetailEstimateExplain": "Оценка по вашим движениям. Спокойное лежание без сна считается сном.",
   "sleepDetailEstimateUnknown": "Не записано: {time}.",
   "@sleepDetailEstimateUnknown": {
     "placeholders": {
@@ -4210,7 +4210,6 @@
     }
   },
   "sleepDetailPresumedAwake": "Вероятно, не спали",
-  "sleepDetailPresumedAwakeExplain": "Отдельные периоды без сна на графике ниже неточны: часть из них, вероятно, была сном.",
   "sleepDetailWindowBedtimeEstimateBody": "Оно не сообщает, когда вы спали. Длительность сна выше — это оценка.",
   "sleepDetailNoStagesEstimateBody": "Кроме времени в постели есть только оценка выше. Данных этого устройства пока недостаточно, чтобы определить стадии сна.",
   "sleepDetailWindowRest": "Предварительное время в постели",

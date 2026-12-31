@@ -1245,15 +1245,11 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
           Text(
             [
               l?.sleepDetailEstimateExplain ??
-                  'Estimated from your movement and rounded to 5 minutes. Lying awake '
-                      'quietly counts as sleep, so you may have slept less.',
+                  'Estimated from your movement. Lying awake quietly counts as '
+                      'sleep.',
               if (e.unknown > 0)
                 l?.sleepDetailEstimateUnknown(hm(e.unknown)) ??
                     'Not recorded: ${hm(e.unknown)}.',
-              if (_presumedAwake(d).isNotEmpty)
-                l?.sleepDetailPresumedAwakeExplain ??
-                    'The single awake times in the chart below are uncertain; some '
-                        'were probably sleep.',
             ].join(' '),
             style: F.over.copyWith(color: p.ink3, height: 1.5),
           ),

@@ -9194,9 +9194,9 @@
       }
     }
   },
-  "sleepDetailEstimateExplain": "Estimated from your movement and rounded to 5 minutes. Lying awake quietly counts as sleep, so you may have slept less.",
+  "sleepDetailEstimateExplain": "Estimated from your movement. Lying awake quietly counts as sleep.",
   "@sleepDetailEstimateExplain": {
-    "description": "Under those figures: what they are estimated from, how far they are rounded, and that lying awake without moving is counted as sleep."
+    "description": "Under those figures, at most two short sentences: what they are estimated from, and that lying awake without moving is counted as sleep."
   },
   "sleepDetailEstimateUnknown": "Not recorded: {time}.",
   "@sleepDetailEstimateUnknown": {
@@ -9210,10 +9210,6 @@
   "sleepDetailPresumedAwake": "Presumably awake",
   "@sleepDetailPresumedAwake": {
     "description": "Sleep screen, the 'Through the night' chart: legend entry for the stretches the estimate calls awake, and the line under the readings when the cursor is in one. They are uncertain, so never just 'awake'."
-  },
-  "sleepDetailPresumedAwakeExplain": "The single awake times in the chart below are uncertain; some were probably sleep.",
-  "@sleepDetailPresumedAwakeExplain": {
-    "description": "Added to the explanation under the estimated figures when the chart further down marks such stretches: any single one of them may have been sleep."
   },
   "sleepDetailWindowBedtimeEstimateBody": "It does not say when you were asleep. The time asleep above is an estimate.",
   "@sleepDetailWindowBedtimeEstimateBody": {

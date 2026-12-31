@@ -105,7 +105,6 @@ MovementLane _painter(WidgetTester t) =>
     t.widget<CustomPaint>(_lane).painter! as MovementLane;
 Scrubber _slider(WidgetTester t) => t.widget<Scrubber>(find.byWidgetPredicate(
     (w) => w is Scrubber && w.label == 'Through the night'));
-Finder get _uncertain => find.textContaining('single awake times');
 
 void main() {
   setUp(() async {
@@ -133,7 +132,6 @@ void main() {
     expect(find.text('Presumably awake'), findsNWidgets(2),
         reason: 'the legend, and the panel at waking');
     expect(find.text('Not recorded'), findsOneWidget, reason: 'beside it');
-    expect(_uncertain, findsOneWidget);
   });
 
   testWidgets('the slider says so inside one and nothing outside', (t) async {
@@ -184,7 +182,6 @@ void main() {
     expect(_painter(t).awake, isEmpty);
     expect(t.getSize(_lane).height, MovementLane.height);
     expect(find.text('Presumably awake'), findsNothing);
-    expect(_uncertain, findsNothing);
     expect(_slider(t).describe(0), isNot(contains('Presumably')));
     WearableDisplay.instance.setShowEstimates(true);
     await t.pumpAndSettle();
@@ -202,7 +199,6 @@ void main() {
       expect(_painter(t).awake, isEmpty);
       expect(t.getSize(_lane).height, MovementLane.height);
       expect(find.textContaining('Presumably'), findsNothing);
-      expect(_uncertain, findsNothing);
       expect(find.byKey(ChartPanel.noteKey), findsNothing);
       expect(_slider(t).describe(0), isNot(contains('Presumably')));
     });
@@ -212,7 +208,6 @@ void main() {
     await _pump(t, _data(awake: _awake, movement: false));
     expect(_lane, findsNothing);
     expect(find.textContaining('Presumably'), findsNothing);
-    expect(_uncertain, findsNothing);
     expect(find.text('ASLEEP'), findsOneWidget);
   });
 

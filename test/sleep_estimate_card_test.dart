@@ -158,6 +158,28 @@ void main() {
     }
   }
 
+  testWidgets('two short sentences explain it, in every language', (t) async {
+    for (final l in AppLocalizations.supportedLocales) {
+      final text = lookupAppLocalizations(l).sleepDetailEstimateExplain;
+      expect(text.length, lessThan(90), reason: '$l');
+      // Thai sets no full stop.
+      expect(RegExp('[.।。]').allMatches(text).length, l.languageCode == 'th' ? 0 : 2,
+          reason: '$l');
+    }
+    await _pump(t, _data(480, asleep: 420));
+    expect(
+        find.text('Estimated from your movement. Lying awake quietly counts as sleep.'),
+        findsOneWidget);
+  });
+
+  testWidgets('a German duration brings its own full stop', (t) async {
+    final lc = LocaleController.seed('de')..useForPresentation();
+    addTearDown(lc.dispose);
+    await _pump(t, _data(480, asleep: 420, unknown: 15), lang: 'de');
+    expect(find.textContaining('Nicht aufgezeichnet: 15 Min.'), findsOneWidget);
+    expect(find.textContaining('Min..'), findsNothing);
+  });
+
   testWidgets('a stretch without data is named', (t) async {
     await _pump(t, _data(480, asleep: 420, unknown: 15));
     expect(find.textContaining('Not recorded: 15m.'), findsOneWidget);
