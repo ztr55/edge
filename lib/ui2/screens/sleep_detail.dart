@@ -389,6 +389,57 @@ class SleepData {
     return null;
   }
 
+  /// [timeline] with the lines carried back to bedtime. A timeline is one
+  /// calendar day, so a night that began before midnight has its first hours in
+  /// the day before; without them every line starts at midnight.
+  ///
+  /// Only that evening is taken, and only off the same kind of device: two
+  /// sensors differ by a step nobody's body made. Not the skin temperature: each
+  /// day's is a distance from that day's own median, so two days have two zeros
+  /// and nothing stored says how far apart they are.
+  ///
+  /// An addition only. Whatever goes wrong with the day before, the night stays
+  /// as its own day has it.
+  static Future<Map<String, dynamic>> _withEvening(LocalRepository repo,
+      Map<String, dynamic> night, Map<String, dynamic> timeline) async {
+    final onset = night['onset_ts'], midnight = timeline['day_start'];
+    final family = timeline['device_family'];
+    // The day it was read off, which is not always the one asked for.
+    final day = timeline['date'];
+    if (onset is! num || midnight is! num || onset >= midnight) return timeline;
+    if (family == null || day is! String) return timeline;
+    final before = dayLabelBefore(day, 1);
+    if (before == null) return timeline;
+    try {
+      final evening = await repo.getDayTimeline(before);
+      if (evening['date'] != before || evening['device_family'] != family) {
+        return timeline;
+      }
+      List<Object?> joined(String key) {
+        List<Object?> points(Object? l) => [
+              if (l is List)
+                for (final e in l)
+                  if (e is Map && e['t'] is num) e,
+            ];
+        num at(Object? e) => (e as Map)['t'] as num;
+        final own = points(timeline[key]);
+        final end = own.isEmpty ? midnight : math.min(midnight, at(own.first));
+        return [
+          for (final e in points(evening[key]))
+            if (at(e) >= onset && at(e) < end) e,
+          ...own,
+        ];
+      }
+
+      return {
+        ...timeline,
+        for (final key in const ['hr', 'hrv', 'resp']) key: joined(key),
+      };
+    } catch (_) {
+      return timeline;
+    }
+  }
+
   static Future<SleepData> load(LocalRepository repo, {String? want}) async {
     final today = await repo.getToday();
     // THE NIGHT `getToday` ACTUALLY SERVED. Home's Sleep card is that night, so
@@ -420,7 +471,8 @@ class SleepData {
     } on UnimplementedError {
       // A repository without per-device nights: ours only.
     }
-    final timeline = await repo.getDayTimeline(day);
+    final timeline =
+        await _withEvening(repo, night, await repo.getDayTimeline(day));
     final cd = await repo.getInsights();
     final coach = cd['sleep_coach'];
     final needEnv = coach is Map ? coach['need'] : null;

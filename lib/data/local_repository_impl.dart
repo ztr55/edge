@@ -2103,6 +2103,8 @@ class LocalRepositoryImpl extends LocalRepository {
       // Every ring's and watch's readings are hundredths of a °C; a band's are
       // not always (gen4 counts), so theirs stay without a unit.
       if (isWearableFamily(b['device_family'] as String?)) 'skin_temp_centi_c': true,
+      // Whose readings the lines are; absent on a day of no single known device.
+      'device_family': ?b['device_family'],
       'activity': b['activity_curve'] ?? const [],
       // Who owned each stretch of the merged HR curve (only on a day more
       // than one device measured) — the zoomed chart's per-second read keeps
