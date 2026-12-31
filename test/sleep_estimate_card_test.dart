@@ -135,6 +135,29 @@ void main() {
     expect(_data(460, asleep: 406.8).sleepEstimate!.percent, 88);
   });
 
+  // Green from 85 %, red up to 74 %, orange in between. Off the rounded value, so that
+  // number and colour never disagree.
+  for (final light in Brightness.values) {
+    for (final (asleep, shown, accent) in [
+      (765, '85%', C.green), (761, '85%', C.green), //
+      (759, '84%', C.orange), (671, '75%', C.orange),
+      (669, '74%', C.red), (405, '45%', C.red),
+    ]) {
+      testWidgets('${light.name}: $asleep of 900 min, only efficiency is coloured',
+          (t) async {
+        await _pump(t, _data(900, asleep: asleep.toDouble()), light: light);
+        final p = P.of(t.element(find.text(shown)));
+        Color ink(String s) => t.widget<Text>(find.text(s)).style!.color!;
+        expect(ink(shown), p.on(accent));
+        final e = _data(900, asleep: asleep.toDouble()).sleepEstimate!;
+        expect(ink(hm(e.asleep)), p.ink);
+        expect(ink(hm(e.awake)), p.ink);
+        // And in words, whatever the colour.
+        expect(find.text('good from 85%'), findsOneWidget);
+      });
+    }
+  }
+
   testWidgets('a stretch without data is named', (t) async {
     await _pump(t, _data(480, asleep: 420, unknown: 15));
     expect(find.textContaining('Not recorded: 15m.'), findsOneWidget);

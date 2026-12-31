@@ -1854,6 +1854,7 @@
   "sleepDetailEstimateAsleep": "A DORMIR",
   "sleepDetailEstimateAwake": "ACORDADO",
   "sleepDetailEstimateEfficiency": "EFICIÊNCIA",
+  "sleepDetailEfficiencyGoodFrom": "boa a partir de {percent}",
   "sleepDetailEstimateExplain": "Estimado a partir dos seus movimentos e arredondado a 5 minutos. Estar acordado sem se mexer conta como sono, por isso pode ter dormido menos.",
   "sleepDetailEstimateUnknown": "Sem registo: {time}.",
   "sleepDetailPresumedAwake": "Provavelmente acordado",

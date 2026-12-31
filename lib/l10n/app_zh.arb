@@ -1846,6 +1846,7 @@
   "sleepDetailEstimateAsleep": "睡着",
   "sleepDetailEstimateAwake": "清醒",
   "sleepDetailEstimateEfficiency": "睡眠效率",
+  "sleepDetailEfficiencyGoodFrom": "{percent} 起为良好",
   "sleepDetailEstimateExplain": "根据你的体动估算，取整到 5 分钟。安静地醒着躺着会算作睡眠，因此你实际可能睡得更少。",
   "sleepDetailEstimateUnknown": "未记录：{time}。",
   "sleepDetailPresumedAwake": "可能醒着",

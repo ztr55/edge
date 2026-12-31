@@ -1846,6 +1846,7 @@
   "sleepDetailEstimateAsleep": "ENDORMI",
   "sleepDetailEstimateAwake": "ÉVEILLÉ",
   "sleepDetailEstimateEfficiency": "EFFICACITÉ",
+  "sleepDetailEfficiencyGoodFrom": "bonne dès {percent}",
   "sleepDetailEstimateExplain": "Estimé d’après vos mouvements et arrondi à 5 minutes. Rester éveillé sans bouger compte comme du sommeil : vous avez peut-être moins dormi.",
   "sleepDetailEstimateUnknown": "Non enregistré : {time}.",
   "sleepDetailPresumedAwake": "Probablement éveillé",

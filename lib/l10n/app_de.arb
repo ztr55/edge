@@ -1907,6 +1907,7 @@
   "sleepDetailEstimateAsleep": "GESCHLAFEN",
   "sleepDetailEstimateAwake": "WACH",
   "sleepDetailEstimateEfficiency": "EFFIZIENZ",
+  "sleepDetailEfficiencyGoodFrom": "gut ab {percent}",
   "sleepDetailEstimateExplain": "Aus deinen Bewegungen geschätzt und auf 5 Minuten gerundet. Ruhiges Wachliegen zählt als Schlaf, du hast also vielleicht weniger geschlafen.",
   "sleepDetailEstimateUnknown": "Nicht aufgezeichnet: {time}.",
   "sleepDetailPresumedAwake": "Vermutlich wach",

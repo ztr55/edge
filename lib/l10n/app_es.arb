@@ -1854,6 +1854,7 @@
   "sleepDetailEstimateAsleep": "DORMIDO",
   "sleepDetailEstimateAwake": "DESPIERTO",
   "sleepDetailEstimateEfficiency": "EFICIENCIA",
+  "sleepDetailEfficiencyGoodFrom": "buena desde {percent}",
   "sleepDetailEstimateExplain": "Estimado a partir de tus movimientos y redondeado a 5 minutos. Estar despierto sin moverte cuenta como sueño, así que quizá dormiste menos.",
   "sleepDetailEstimateUnknown": "Sin registrar: {time}.",
   "sleepDetailPresumedAwake": "Probablemente despierto",

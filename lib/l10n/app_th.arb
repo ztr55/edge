@@ -8669,6 +8669,7 @@
   "sleepDetailEstimateAsleep": "หลับ",
   "sleepDetailEstimateAwake": "ตื่น",
   "sleepDetailEstimateEfficiency": "ประสิทธิภาพ",
+  "sleepDetailEfficiencyGoodFrom": "ดีตั้งแต่ {percent}",
   "sleepDetailEstimateExplain": "ประมาณจากการเคลื่อนไหวของคุณ ปัดเป็นช่วงละ 5 นาที การนอนนิ่งโดยไม่หลับจะนับเป็นการหลับ คุณจึงอาจหลับน้อยกว่านี้",
   "sleepDetailEstimateUnknown": "ไม่ได้บันทึก: {time}",
   "sleepDetailPresumedAwake": "น่าจะตื่นอยู่",

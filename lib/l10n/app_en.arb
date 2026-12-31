@@ -9185,6 +9185,15 @@
   "@sleepDetailEstimateEfficiency": {
     "description": "Same row: label over the share of the time in bed spent asleep, in percent."
   },
+  "sleepDetailEfficiencyGoodFrom": "good from {percent}",
+  "@sleepDetailEfficiencyGoodFrom": {
+    "description": "Same row, small, under the efficiency: from which value it counts as good. Shown under a good and a low value alike, so the colour of the value (green, orange or red) is explained in words. {percent} is '85%'.",
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "sleepDetailEstimateExplain": "Estimated from your movement and rounded to 5 minutes. Lying awake quietly counts as sleep, so you may have slept less.",
   "@sleepDetailEstimateExplain": {
     "description": "Under those figures: what they are estimated from, how far they are rounded, and that lying awake without moving is counted as sleep."

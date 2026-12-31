@@ -61,6 +61,12 @@ const _window = 28;
 /// detector's own floor is 15 min).
 const _kOtherSleepMinMin = 15;
 
+/// Sleep efficiency from which a night counts as good, and up to which as not good, for
+/// adults: National Sleep Foundation, Ohayon et al. 2017
+/// (doi 10.1016/j.sleh.2016.11.006). In between the panel did not agree. The colour
+/// follows the number shown, which is an estimate that can be several points off.
+const _kGoodEfficiencyPct = 85, _kPoorEfficiencyPct = 74;
+
 /// Minutes asleep in the day's periods that are not the main sleep. A period
 /// with no known duration adds nothing (the stored total is absent then, and
 /// the caller shows no line without it).
@@ -1219,12 +1225,21 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
                   F.cap.copyWith(color: p.ink2, fontWeight: FontWeight.w600)),
           const SizedBox(height: S.x3),
           _Figures([
-            (l?.sleepDetailEstimateAsleep ?? 'ASLEEP', hm(e.asleep),
-                p.on(C.indigo)),
-            (l?.sleepDetailEstimateAwake ?? 'AWAKE', hm(e.awake),
-                p.on(C.orange)),
-            (l?.sleepDetailEstimateEfficiency ?? 'EFFICIENCY',
-                _pct(e.percent.toDouble()), p.on(C.green)),
+            (l?.sleepDetailEstimateAsleep ?? 'ASLEEP', hm(e.asleep), p.ink, ''),
+            (l?.sleepDetailEstimateAwake ?? 'AWAKE', hm(e.awake), p.ink, ''),
+            (
+              l?.sleepDetailEstimateEfficiency ?? 'EFFICIENCY',
+              _pct(e.percent.toDouble()),
+              p.on(e.percent >= _kGoodEfficiencyPct
+                  ? C.green
+                  : e.percent > _kPoorEfficiencyPct
+                      ? C.orange
+                      : C.red),
+              // The colour in words, and the same words under each.
+              l?.sleepDetailEfficiencyGoodFrom(
+                      _pct(_kGoodEfficiencyPct.toDouble())) ??
+                  'good from ${_pct(_kGoodEfficiencyPct.toDouble())}',
+            ),
           ]),
           const SizedBox(height: S.x3),
           Text(
@@ -2987,15 +3002,15 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
 /// [S.x5] from the next, and one that no longer fits goes to the next line. In three
 /// equal columns "10 Std. 45 Min." ran into its neighbour.
 class _Figures extends StatelessWidget {
-  /// Label, value and the ink of the value.
-  final List<(String, String, Color)> items;
+  /// Label, value, the ink of the value, and a small line under it ('' for none).
+  final List<(String, String, Color, String)> items;
   const _Figures(this.items);
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     return Wrap(spacing: S.x5, runSpacing: S.x3, children: [
-      for (final (label, value, ink) in items)
+      for (final (label, value, ink, note) in items)
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -3003,6 +3018,8 @@ class _Figures extends StatelessWidget {
             Text(label, style: F.over.copyWith(color: p.ink3)),
             const SizedBox(height: S.x1),
             Text(value, style: F.n17.copyWith(color: ink)),
+            if (note.isNotEmpty)
+              Text(note, style: F.over.copyWith(color: p.ink3)),
           ],
         ),
     ]);

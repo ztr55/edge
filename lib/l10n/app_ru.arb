@@ -4192,6 +4192,14 @@
   "sleepDetailEstimateAsleep": "СОН",
   "sleepDetailEstimateAwake": "БОДРСТВОВАНИЕ",
   "sleepDetailEstimateEfficiency": "ЭФФЕКТИВНОСТЬ",
+  "sleepDetailEfficiencyGoodFrom": "хорошая от {percent}",
+  "@sleepDetailEfficiencyGoodFrom": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
   "sleepDetailEstimateExplain": "Оценка по вашим движениям, округлена до 5 минут. Спокойное лежание без сна считается сном, поэтому вы могли спать меньше.",
   "sleepDetailEstimateUnknown": "Не записано: {time}.",
   "@sleepDetailEstimateUnknown": {
