@@ -9169,6 +9169,10 @@
   "@sleepDetailWindowBedtimeBody": {
     "description": "Second line on that card: the device reports nothing about sleep itself."
   },
+  "sleepDetailEstimateHeading": "Estimated sleep",
+  "@sleepDetailEstimateHeading": {
+    "description": "Sleep screen, a night of time in bed only: quiet heading over the estimated time asleep, time awake and efficiency, which stand apart from the measured time in bed above."
+  },
   "sleepDetailEstimateAsleep": "ASLEEP",
   "@sleepDetailEstimateAsleep": {
     "description": "Sleep screen, a night of time in bed only: label over the estimated time asleep. Capitals, like the other labels in that row."

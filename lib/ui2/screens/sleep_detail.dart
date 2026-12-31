@@ -1209,8 +1209,14 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
           ]),
         ],
         if (_estimate(d) case final e?) ...[
+          // Set apart from the time in bed, which the device reported: the heading
+          // speaks of what is under the line, not of what is above it.
           const SizedBox(height: S.x4),
-          Pill(l?.wearableEstimated ?? 'Estimated', C.orange),
+          Divider(color: p.line, height: 1),
+          const SizedBox(height: S.x4),
+          Text(l?.sleepDetailEstimateHeading ?? 'Estimated sleep',
+              style:
+                  F.cap.copyWith(color: p.ink2, fontWeight: FontWeight.w600)),
           const SizedBox(height: S.x3),
           InlineMetrics([
             (l?.sleepDetailEstimateAsleep ?? 'ASLEEP', hm(e.asleep), C.indigo),

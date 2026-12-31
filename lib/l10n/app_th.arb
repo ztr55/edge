@@ -8665,6 +8665,7 @@
   "sleepDetailTimeInBed": "เวลาบนเตียง",
   "sleepDetailWindowBedtime": "อุปกรณ์ของคุณรายงานเวลาบนเตียงนี้",
   "sleepDetailWindowBedtimeBody": "อุปกรณ์ไม่ได้บอกว่าคุณหลับเมื่อไร จึงไม่แสดงระยะเวลาที่หลับ",
+  "sleepDetailEstimateHeading": "การนอนหลับโดยประมาณ",
   "sleepDetailEstimateAsleep": "หลับ",
   "sleepDetailEstimateAwake": "ตื่น",
   "sleepDetailEstimateEfficiency": "ประสิทธิภาพ",

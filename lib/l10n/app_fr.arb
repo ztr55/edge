@@ -1842,6 +1842,7 @@
   "sleepDetailTimeInBed": "Temps au lit",
   "sleepDetailWindowBedtime": "Votre appareil a signalé ce temps au lit",
   "sleepDetailWindowBedtimeBody": "Il n’indique pas quand vous dormiez, donc aucune durée de sommeil n’est affichée.",
+  "sleepDetailEstimateHeading": "Sommeil estimé",
   "sleepDetailEstimateAsleep": "ENDORMI",
   "sleepDetailEstimateAwake": "ÉVEILLÉ",
   "sleepDetailEstimateEfficiency": "EFFICACITÉ",

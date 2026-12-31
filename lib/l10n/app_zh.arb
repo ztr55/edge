@@ -1842,6 +1842,7 @@
   "sleepDetailTimeInBed": "卧床时间",
   "sleepDetailWindowBedtime": "此卧床时间由你的设备报告",
   "sleepDetailWindowBedtimeBody": "设备没有报告你何时入睡，因此不显示睡眠时长。",
+  "sleepDetailEstimateHeading": "估算睡眠",
   "sleepDetailEstimateAsleep": "睡着",
   "sleepDetailEstimateAwake": "清醒",
   "sleepDetailEstimateEfficiency": "睡眠效率",

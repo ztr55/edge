@@ -1842,6 +1842,7 @@
   "sleepDetailTimeInBed": "बिस्तर पर बिताया समय",
   "sleepDetailWindowBedtime": "बिस्तर पर बिताया यह समय आपके डिवाइस ने बताया",
   "sleepDetailWindowBedtimeBody": "डिवाइस यह नहीं बताता कि आप कब सोए थे, इसलिए नींद की अवधि नहीं दिखाई जाती।",
+  "sleepDetailEstimateHeading": "अनुमानित नींद",
   "sleepDetailEstimateAsleep": "सोए",
   "sleepDetailEstimateAwake": "जागे",
   "sleepDetailEstimateEfficiency": "दक्षता",

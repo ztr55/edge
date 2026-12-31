@@ -4188,6 +4188,7 @@
   "sleepDetailTimeInBed": "Время в постели",
   "sleepDetailWindowBedtime": "Это время в постели сообщило ваше устройство",
   "sleepDetailWindowBedtimeBody": "Оно не сообщает, когда вы спали, поэтому длительность сна не показана.",
+  "sleepDetailEstimateHeading": "Оценка сна",
   "sleepDetailEstimateAsleep": "СОН",
   "sleepDetailEstimateAwake": "БОДРСТВОВАНИЕ",
   "sleepDetailEstimateEfficiency": "ЭФФЕКТИВНОСТЬ",

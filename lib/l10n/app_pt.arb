@@ -1850,6 +1850,7 @@
   "sleepDetailTimeInBed": "Tempo na cama",
   "sleepDetailWindowBedtime": "O seu dispositivo registou este tempo na cama",
   "sleepDetailWindowBedtimeBody": "Não indica quando dormiu, por isso o tempo de sono não é mostrado.",
+  "sleepDetailEstimateHeading": "Sono estimado",
   "sleepDetailEstimateAsleep": "A DORMIR",
   "sleepDetailEstimateAwake": "ACORDADO",
   "sleepDetailEstimateEfficiency": "EFICIÊNCIA",

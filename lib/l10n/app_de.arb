@@ -1903,6 +1903,7 @@
   "sleepDetailTimeInBed": "Zeit im Bett",
   "sleepDetailWindowBedtime": "Diese Zeit im Bett kommt von deinem Gerät",
   "sleepDetailWindowBedtimeBody": "Es meldet nicht, wann du geschlafen hast. Deshalb wird keine Schlafdauer angezeigt.",
+  "sleepDetailEstimateHeading": "Geschätzter Schlaf",
   "sleepDetailEstimateAsleep": "GESCHLAFEN",
   "sleepDetailEstimateAwake": "WACH",
   "sleepDetailEstimateEfficiency": "EFFIZIENZ",

@@ -66,7 +66,7 @@ Future<void> _pump(WidgetTester t, SleepData d,
   await t.pumpAndSettle();
 }
 
-Finder get _mark => find.widgetWithText(Pill, 'Estimated');
+Finder get _mark => find.text('Estimated sleep');
 
 void main() {
   setUp(() async {
@@ -80,6 +80,15 @@ void main() {
     expect(find.text('Time in bed'), findsOneWidget);
     expect(find.text('7h 43m'), findsOneWidget);
     expect(_mark, findsOneWidget);
+    // Over the values it speaks of, a line between it and the time in bed, and no
+    // warning: it is there every night.
+    expect(find.widgetWithText(Pill, 'Estimated'), findsNothing);
+    double top(Finder f) => t.getTopLeft(f).dy;
+    final line = find.byType(Divider).first;
+    expect(top(line), greaterThan(t.getBottomLeft(find.text('Time in bed')).dy));
+    expect(top(_mark), greaterThan(top(line)));
+    expect(top(find.text('ASLEEP')), greaterThan(top(_mark)));
+    expect(t.widget<Text>(_mark).style!.color, P.of(t.element(_mark)).ink2);
     for (final (label, value) in [
       ('ASLEEP', '6h 50m'), ('AWAKE', '55m'), ('EFFICIENCY', '89%'), //
     ]) {
