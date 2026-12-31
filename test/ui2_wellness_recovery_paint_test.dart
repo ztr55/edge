@@ -30,6 +30,8 @@
 // Light and dark, 1.0x and 2.0x text, at 390 pt — the narrow phone and the
 // accessibility size are where this screen's cards have failed before.
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -316,6 +318,25 @@ void main() {
     expect(find.text('Sleep need tonight'), findsNothing);
     expect(find.text('What charged and drained you'), findsNothing);
     expect(find.byType(DriverBreakdown), findsNothing);
+  }, timeout: const Timeout(Duration(seconds: 60)));
+
+  // "Your sleep plan" stood over these two headings with nothing of its own whenever
+  // there was no debt to act on, which on a night of time in bed is always.
+  testWidgets('Your sleep plan is a heading only over a recommendation', (t) async {
+    await _openRecovery(t, dark: false, scale: 1, repo: _Repo());
+    double top(String s) => t.getTopLeft(find.text(s)).dy;
+    expect(top('Your sleep plan'), lessThan(top('See what last night cost you')));
+    expect(top('See what last night cost you'),
+        lessThan(top('What charged and drained you')));
+
+    await t.pumpWidget(const SizedBox());
+    await _openRecovery(t,
+        dark: false, scale: 1, repo: _Repo(insights: const {'sleep_coach': {}}));
+    expect(find.text('Your sleep plan'), findsNothing);
+    expect(find.text('Sleep need tonight'), findsOneWidget);
+    // The tab brings no heading of its own either.
+    final tab = File('lib/ui2/screens/sleep_tab.dart').readAsStringSync();
+    expect(tab, isNot(contains('sleepTabPlanTitle')));
   }, timeout: const Timeout(Duration(seconds: 60)));
 
   testWidgets('withheld rollup: says it is being rebuilt, not cold start',

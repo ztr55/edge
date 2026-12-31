@@ -35,11 +35,9 @@ class SleepTab extends StatelessWidget {
       builder: (c, _) => SleepDetail(
       embedded: true,
       todayFooter: [
+        // Brings its own headings: "Your sleep plan" only where there is one.
         if (!VitalsOnlyMode.instance.on)
-        Section(
-          l?.sleepTabPlanTitle ?? 'Your sleep plan',
           const WellnessScreen(sleepPlanOnly: true),
-        ),
       ],
       footer: [
         Section(

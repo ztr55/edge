@@ -375,8 +375,13 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
       });
     }
     if (widget.sleepPlanOnly) {
-      if (_loading) return const Center(child: CircularProgressIndicator());
-      return _failed ? _loadFailed(l) : _recovery(c);
+      if (_loading) {
+        return const Padding(
+          padding: EdgeInsets.only(top: S.x5),
+          child: Center(child: CircularProgressIndicator()),
+        );
+      }
+      return _failed ? _plan(l, _loadFailed(l)) : _recovery(c);
     }
     final last = _breathing.isEmpty ? null : _breathing.first;
     // `select`, not `watch`: AppState ticks at ~1 Hz during a live session and
@@ -702,6 +707,12 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
 
   // ── RECOVERY ─────────────────────────────────────────────────────────────
 
+  /// Under "Your sleep plan". Only what has no heading of its own: the breakdown and
+  /// tonight's need are sections already, and with the heading over them but no
+  /// recommendation in between it stood there with nothing under it.
+  Widget _plan(AppLocalizations? l, Widget child) =>
+      Section(l?.sleepTabPlanTitle ?? 'Your sleep plan', child);
+
   Widget _recovery(BuildContext c) {
     final l = AppLocalizations.of(c);
     final coach = _insights['sleep_coach'];
@@ -727,9 +738,9 @@ class _WellnessScreenState extends State<WellnessScreen> with RevisionReload {
         // and a target bedtime to name. No debt, no card — the widget does not
         // get an invented reason so that it can appear.
         if (debtH != null && debtH >= .75 && needSec != null && bedMin != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: S.x5),
-            child: Recommendation(
+          _plan(
+            l,
+            Recommendation(
               l?.wellnessTurnInBy(formatMinuteOfDay(bedMin.round())) ??
                   'Turn in by ${formatMinuteOfDay(bedMin.round())}',
               l?.wellnessDebtBody(_hm(debtH * 60), _hm(needSec / 60)) ??
