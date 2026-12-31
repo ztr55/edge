@@ -2901,7 +2901,7 @@
   "supplementClimbedExportFeet": "+{ft} ft Höhengewinn",
   "supplementLapsExport": "{n, select, 1{1 Runde} other{{n} Runden}}",
   "supplementReasonCount": "{reason} Es waren {have}, nötig sind {need}.",
-  "supplementNeedNights": "Noch {n} Nächte nötig",
+  "supplementNeedNights": "{n, plural, one{Noch {n} Nacht nötig} other{Noch {n} Nächte nötig}}",
   "supplementNeedDays": "Noch {n} Tage tragen zum Freischalten",
   "supplementCountOf": "{have} von {need} {unit}",
   "supplementOutOf": "von {value}",

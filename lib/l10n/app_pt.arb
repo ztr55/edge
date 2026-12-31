@@ -3644,7 +3644,7 @@
   "supplementClimbedExportFeet": "+{ft} pés de altimetria",
   "supplementLapsExport": "{n, select, 1{1 volta} other{{n} voltas}}",
   "supplementReasonCount": "{reason} Havia {have}, e são necessários {need}.",
-  "supplementNeedNights": "Faltam {n} noites",
+  "supplementNeedNights": "{n, plural, one{Falta {n} noite} other{Faltam {n} noites}}",
   "supplementNeedDays": "Use por mais {n} dias para liberar",
   "supplementCountOf": "{have} de {need} {unit}",
   "supplementOutOf": "de {value}",
