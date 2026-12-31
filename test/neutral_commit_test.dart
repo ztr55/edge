@@ -235,6 +235,40 @@ void main() {
     expect(await LocalDb.newestReadingSec('helio-1'), 1750000300);
   });
 
+  test("a device's own highest change of angle merges onto its second, and is no "
+      'reading alone', () async {
+    Future<void> write(List<NeutralSample> n) => LocalDb.commitSyncBatch(
+        const [], const [],
+        deviceId: 'helio-1', deviceFamily: 'helio_strap', neutrals: n);
+    const hr = NeutralSample(
+        anchor: TimeAnchor.measured, tsEpoch: 1750000400, hr: 55, rrMs: [1090]);
+    await write(const [hr]);
+    await write(const [
+      NeutralSample(
+          anchor: TimeAnchor.measured, tsEpoch: 1750000400, maxAngleDeg: 0),
+      NeutralSample(
+          anchor: TimeAnchor.measured, tsEpoch: 1750000430, maxAngleDeg: 53.7),
+      NeutralSample(
+          anchor: TimeAnchor.measured, tsEpoch: 1750000430, movementLevel: 2),
+      NeutralSample(
+          anchor: TimeAnchor.measured, tsEpoch: 1750000460, maxAngleDeg: .1),
+    ]);
+    await write(const [hr]);
+    final db = await LocalDb.instance;
+    final rows = await db.query('decoded_onehz',
+        where: "device_id = 'helio-1' AND ts_ms >= 1750000400000",
+        orderBy: 'ts_ms');
+    expect([
+      for (final r in rows)
+        (r['hr'], r['dev_max_angle_deg'], r['dev_movement_level']),
+    ], [(55, 0.0, null), (null, 53.7, 2), (null, .1, null)]);
+    expect(
+        await db.query('decoded_rr',
+            where: "device_id = 'helio-1' AND ts_ms = 1750000400000"),
+        hasLength(1));
+    expect(await LocalDb.newestReadingSec('helio-1'), 1750000400);
+  });
+
   test('a re-read still wins per field it carries', () async {
     Future<void> write(List<NeutralSample> n) => LocalDb.commitSyncBatch(
         const [], const [],

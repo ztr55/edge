@@ -63,6 +63,7 @@ class _Second {
   double? deviceRmssdMs;
   double? deviceRespBrpm;
   int? movementLevel;
+  double? maxAngleDeg;
   final List<int> rr = [];
 
   /// Parallel to [rr] when the beats were timed ([beatEndTimesMs]).
@@ -544,6 +545,7 @@ class BandHost {
     if (s.deviceRmssdMs != null) slot.deviceRmssdMs = s.deviceRmssdMs;
     if (s.deviceRespBrpm != null) slot.deviceRespBrpm = s.deviceRespBrpm;
     if (s.movementLevel != null) slot.movementLevel = s.movementLevel;
+    if (s.maxAngleDeg != null) slot.maxAngleDeg = s.maxAngleDeg;
     // An arrival-stamped strap's beats keep their own times, off the chain.
     // A second's beats are timed together, however many samples carry them
     // (a sensor sending one beat per record): timed one at a time, each
@@ -636,6 +638,7 @@ class BandHost {
         slot.deviceRmssdMs = fresh.deviceRmssdMs ?? slot.deviceRmssdMs;
         slot.deviceRespBrpm = fresh.deviceRespBrpm ?? slot.deviceRespBrpm;
         slot.movementLevel = fresh.movementLevel ?? slot.movementLevel;
+        slot.maxAngleDeg = fresh.maxAngleDeg ?? slot.maxAngleDeg;
         if (slot.beatTs.length == slot.rr.length &&
             fresh.beatTs.length == fresh.rr.length) {
           slot.beatTs.addAll(fresh.beatTs);
@@ -707,6 +710,7 @@ class BandHost {
           deviceRmssdMs: slot.deviceRmssdMs,
           deviceRespBrpm: slot.deviceRespBrpm,
           movementLevel: slot.movementLevel,
+          maxAngleDeg: slot.maxAngleDeg,
           beatTsMs: slot.beatTs.length == slot.rr.length && slot.rr.isNotEmpty
               ? slot.beatTs
               : null,

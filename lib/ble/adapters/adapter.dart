@@ -174,6 +174,13 @@ class NeutralSample {
   /// second without one is never 0.
   final int? movementLevel;
 
+  /// The device's OWN highest change of its angle against gravity in the 30 s that
+  /// end at this second, degrees; or null when it named none. A device that keeps
+  /// its acceleration to itself reports this instead. It lands in
+  /// `decoded_onehz.dev_max_angle_deg`; hardly any change is a reading, so a second
+  /// without one is never 0.
+  final double? maxAngleDeg;
+
   /// Anything the band emitted that we do not have a column for, under the
   /// band's OWN name for it (owner rulings R1-R3: capture everything, decide
   /// what to do with it later). Never an input to a derivation, never in a
@@ -202,6 +209,7 @@ class NeutralSample {
     this.deviceRmssdMs,
     this.deviceRespBrpm,
     this.movementLevel,
+    this.maxAngleDeg,
     this.vendor = const <String, Object?>{},
     this.beatTsMs,
     this.gapMs = 0,
