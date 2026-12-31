@@ -33,8 +33,11 @@
 //   * its step counts (`observation` 'steps', one per record) -> the day's steps
 //     when they are more than the phone's ([ouraStepSum]).
 //   * its movement level per 30 s (`decoded_onehz.dev_movement_level`) -> the bars
-//     of the night's movement chart ([ouraMovementNight]), and nothing else. The
-//     rows that hold only that are no reading ([kReadingRowSql]).
+//     of the night's movement chart ([ouraMovementNight]); and with its highest
+//     change of angle per 30 s (`dev_max_angle_deg`) -> an estimate of the time
+//     asleep in the time in bed, and when its wearer was presumably awake
+//     ([ouraSleepEstimate]), shown on Sleep and read by nothing else. The rows
+//     that hold only these are no reading ([kReadingRowSql]).
 // The rest of its motion and its raw PPG are banked verbatim in `raw_archive`
 // and not decoded, so the rows resting on them are unavailable with
 // [Why.notDecoded].
@@ -405,6 +408,60 @@ Future<Map<String, Object?>?> ouraMovementNight(
     for (final r in rows)
       ((r['rec_ts'] as num).toInt(), (r['x'] as num).toInt()),
   ], from, to);
+}
+
+/// The method of [ouraSleepEstimate].
+const String kOuraSleepEstimateMethod = 'device_movement_30s';
+
+/// How long the wearer of ring [deviceId] was asleep in the night in [window] (a
+/// stored sleep window: its envelope, or its value), ESTIMATED from the ring's own
+/// movement levels and changes of angle ([ana.sleepFromMovement]): seconds asleep,
+/// awake and unknown, the efficiency, and the stretches presumed awake
+/// (`awake_stretches`). Null where there is no estimate.
+///
+/// Only for a time in bed that stands: the one the ring reported, or the user's own
+/// ([sleepSource]). The stretch that stands in until the report arrives
+/// ([kDeviceRestNightSource]) may still grow.
+///
+/// KEPT APART ON PURPOSE. It is not the night's `tst_sec`, efficiency or stages, and
+/// goes into no series: about half of the time awake is missed, and a third to a half
+/// of the single stretches were mostly sleep in sleep labs. Good enough to look at, not
+/// to calculate a sleep debt or count awakenings from.
+Future<Map<String, Object?>?> ouraSleepEstimate(
+    String deviceId, Object? window, String? sleepSource) async {
+  if (sleepSource == kDeviceRestNightSource ||
+      !inBedOnlyNight(sleepSource, kOuraFamily)) {
+    return null;
+  }
+  final night = nightWindowSec(window);
+  if (night == null) return null;
+  final (from, to) = night;
+  final rows = await (await LocalDb.instance).rawQuery(
+    'SELECT rec_ts, dev_movement_level AS level, dev_max_angle_deg AS angle '
+    'FROM decoded_onehz WHERE device_id = ? AND device_family = ? '
+    'AND rec_ts >= ? AND rec_ts <= ? '
+    'AND (dev_movement_level IS NOT NULL OR dev_max_angle_deg IS NOT NULL) '
+    'ORDER BY rec_ts',
+    [deviceId, kOuraFamily, from, to + ana.kMovementSleepStepSec],
+  );
+  final levels = [for (final r in rows) if (r['level'] != null) r];
+  final angles = [for (final r in rows) if (r['angle'] != null) r];
+  final m = ana.sleepFromMovement(
+    levels: [for (final r in levels) (r['level'] as num).toInt()],
+    levelEndSec: [for (final r in levels) (r['rec_ts'] as num).toInt()],
+    maxAngleDeg: [for (final r in angles) (r['angle'] as num).toDouble()],
+    angleEndSec: [for (final r in angles) (r['rec_ts'] as num).toInt()],
+    fromSec: from,
+    toSec: to,
+  );
+  return m.value == null
+      ? null
+      : {
+          'method': kOuraSleepEstimateMethod,
+          'start_ts': from,
+          'end_ts': to,
+          ...m.value!.toJson(),
+        };
 }
 
 /// The first and last second of the night in [window] (a stored sleep window: its

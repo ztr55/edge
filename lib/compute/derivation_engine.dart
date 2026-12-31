@@ -82,6 +82,7 @@ import 'inputs/oura_inputs.dart'
         ouraEdgeSec,
         ouraMovementNight,
         ouraRests,
+        ouraSleepEstimate,
         ouraStrapOwnsNight;
 import 'inputs/ultrahuman_inputs.dart' show ultrahumanDayBlock;
 import 'hr_max.dart'
@@ -2107,7 +2108,15 @@ import 'vendor_sleep.dart';
 // level are no reading of the wearer (db.dart kReadingRowSql), so nights, scores and
 // the data edge stay as they were. Only from records synced since. Days of other
 // devices do not move.
-const int kAlgoVersion = 155;
+// 155 → 156: a night an Oura ring recorded holds an ESTIMATE of the time asleep and
+// awake in the time in bed, and the stretches presumed awake, off the ring's own
+// movement levels and highest changes of angle per 30 s (its 0x72 records, protocol
+// 8bf6599; analytics ab62910, sleepFromMovement), in `sleep_estimate` (oura_inputs.dart
+// ouraSleepEstimate). Shown on Sleep, marked as an estimate; tst_min, efficiency,
+// awakenings, stages, sleep debt and every series stay without a value from it. Rows
+// that hold only an angle are no reading of the wearer (db.dart kReadingRowSql). Only
+// from records synced since. Days of other devices do not move.
+const int kAlgoVersion = 156;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -2368,7 +2377,7 @@ bool stripLegacyGen4Temp(Map<String, dynamic> payload, num? algoVersion) {
 // REPIN @ b92686a: analytics main, #113 merge (hmm stager and lutealFlags moved
 // in from edge, code unchanged), no kAlgoVersion bump: WHOOP output is the
 // same.
-const String kAnalyticsPin = '480602aad4eeb21005dad1592a571fec6d71bcd6';
+const String kAnalyticsPin = 'ab62910fca2f77c8cdf43c89164965e1c7579c0b';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both
@@ -2451,7 +2460,9 @@ const String kAnalyticsPin = '480602aad4eeb21005dad1592a571fec6d71bcd6';
 // decodeActivityInfo. An addition; the bump is 153 → 154.
 // REPIN @ 5d54655: ztr55/protocol oura/ring5 (fork), one commit on top of
 // 2aef9db: decodeMovementTimeline. An addition; the bump is 154 → 155.
-const String kProtocolPin = '5d546558fad42dcb4b6e950280555829cb540d2b';
+// REPIN @ 8bf6599: ztr55/protocol oura/ring5 (fork), one commit on top of
+// 5d54655: decodeSleepMovement. An addition; the bump is 155 → 156.
+const String kProtocolPin = '8bf6599a48ac346200e3043be14746048f82d6ab';
 
 // Fold idempotency, the minimum-nights warm-up, and legacy-payload handling
 // all live in SleepProfilePolicy (pure, unit-tested) — see
@@ -8454,6 +8465,10 @@ class DerivationEngine {
     final movementNight = ring == null
         ? null
         : await ouraMovementNight(ring, day.sleepJson['window']);
+    final sleepEstimate = ring == null
+        ? null
+        : await ouraSleepEstimate(
+            ring, day.sleepJson['window'], day.sleepSource);
     await LocalDb.putDayResult(
       dayId: day.date,
       algoVersion: kAlgoVersion,
@@ -8466,6 +8481,8 @@ class DerivationEngine {
         // The night's movement off a device's own levels. Not `restlessness_map`,
         // which is ours off the acceleration.
         'movement_night': ?movementNight,
+        // Beside the night, never in it: no time asleep of ours is read off this.
+        'sleep_estimate': ?sleepEstimate,
         'data_edge_sec': dataNowSec,
         // An import's snapshot of however much its file held: a later import
         // reaching further into the day may replace it
@@ -8964,6 +8981,7 @@ class DerivationEngine {
     'restlessness',
     'restlessness_map',
     'movement_night',
+    'sleep_estimate',
     'wrist_orientation',
     'advanced_sleep',
     'daytime_hrv',

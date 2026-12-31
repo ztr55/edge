@@ -298,6 +298,10 @@ class OuraAdapter extends BandAdapter {
   /// the record was written. Same lifecycle as [_held].
   final List<(int ds, List<int> levels)> _heldMovement = [];
 
+  /// The highest change of the finger's angle in the 30 s before each record of
+  /// movement during sleep, waiting for an origin. Same lifecycle as [_held].
+  final List<(int ds, double deg)> _heldAngles = [];
+
   /// Hypnogram pages waiting for an origin, keyed by (sleep period, page
   /// index). Same lifecycle as [_held]. `0x4e` and `0x5a` are pages of ONE
   /// buffer, so a later page with the same index REPLACES the earlier one
@@ -658,6 +662,7 @@ class OuraAdapter extends BandAdapter {
             for (final h in _heldValues) h.$1,
             for (final h in _heldBedtimes) h.$1,
             for (final h in _heldMovement) h.$1,
+            for (final h in _heldAngles) h.$1,
             for (final h in _heldStages.values) h.$1,
           ]) {
             if (ds < persist) persist = ds;
@@ -1057,6 +1062,7 @@ class OuraAdapter extends BandAdapter {
         _heldValues.clear();
         _heldBedtimes.clear();
         _heldMovement.clear();
+        _heldAngles.clear();
         _heldStages.clear();
         _anchorFromRun = false;
         _anchorBoot = null;
@@ -1168,6 +1174,9 @@ class OuraAdapter extends BandAdapter {
         case kOuraEvtMovementTimeline:
           final levels = decodeMovementTimeline(e);
           if (levels != null) _heldMovement.add((e.tsDs, levels));
+        case kOuraEvtSleepMovement:
+          final m = decodeSleepMovement(e);
+          if (m != null) _heldAngles.add((e.tsDs, m.angleMaxDeg));
         case kOuraEvtSleepPhaseDetails:
         case kOuraEvtSleepPhaseData:
           // The ring's own staging, one page of the night's buffer. Pages 0..35
@@ -1323,6 +1332,14 @@ class OuraAdapter extends BandAdapter {
       }
     }
     _heldMovement.clear();
+    for (final (ds, deg) in _heldAngles) {
+      samples.add(NeutralSample(
+        anchor: TimeAnchor.measured,
+        tsEpoch: msOf(ds) ~/ 1000,
+        maxAngleDeg: deg,
+      ));
+    }
+    _heldAngles.clear();
     // A page's stage minutes are stamped at the page's own decisecond, the
     // one stamp no batch boundary, interrupted sync or re-read can move: a
     // re-read page REPLACEs its own row. Stamped at a period's last page
