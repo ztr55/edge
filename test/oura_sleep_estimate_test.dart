@@ -426,11 +426,14 @@ void main() {
         ]..sort();
     expect(naming('sleep_estimate'), [
       'lib/compute/derivation_engine.dart', // stores it
+      'lib/compute/oura_sleep_estimate_backfill.dart', // fills it in
       'lib/data/local_repository_impl.dart', // passes it on
       'lib/ui2/screens/sleep_detail.dart', // shows it
     ]);
     expect(naming('awake_stretches'), [
-      'lib/compute/inputs/oura_inputs.dart', 'lib/ui2/screens/sleep_detail.dart', //
+      'lib/compute/inputs/oura_inputs.dart', // names its keys
+      'lib/compute/oura_sleep_estimate_backfill.dart',
+      'lib/ui2/screens/sleep_detail.dart',
     ]);
     expect(naming(RegExp(r'\b(sleepEstimate|presumedAwake)\b')),
         ['lib/compute/derivation_engine.dart', 'lib/ui2/screens/sleep_detail.dart']);

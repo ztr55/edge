@@ -429,12 +429,8 @@ const String kOuraSleepEstimateMethod = 'device_movement_30s';
 /// to calculate a sleep debt or count awakenings from.
 Future<Map<String, Object?>?> ouraSleepEstimate(
     String deviceId, Object? window, String? sleepSource) async {
-  if (sleepSource == kDeviceRestNightSource ||
-      !inBedOnlyNight(sleepSource, kOuraFamily)) {
-    return null;
-  }
   final night = nightWindowSec(window);
-  if (night == null) return null;
+  if (night == null || !ouraTimeInBedStands(sleepSource)) return null;
   final (from, to) = night;
   final rows = await (await LocalDb.instance).rawQuery(
     'SELECT rec_ts, dev_movement_level AS level, dev_max_angle_deg AS angle '
@@ -444,13 +440,31 @@ Future<Map<String, Object?>?> ouraSleepEstimate(
     'ORDER BY rec_ts',
     [deviceId, kOuraFamily, from, to + ana.kMovementSleepStepSec],
   );
-  final levels = [for (final r in rows) if (r['level'] != null) r];
-  final angles = [for (final r in rows) if (r['angle'] != null) r];
+  return ouraSleepEstimateOf([
+    for (final r in rows)
+      if (r['level'] case final num x) ((r['rec_ts'] as num).toInt(), x.toInt()),
+  ], [
+    for (final r in rows)
+      if (r['angle'] case final num x)
+        ((r['rec_ts'] as num).toInt(), x.toDouble()),
+  ], from, to);
+}
+
+/// Whether a night from [sleepSource] is a time in bed there is an estimate for: the
+/// ring's report or the user's own, see [ouraSleepEstimate].
+bool ouraTimeInBedStands(String? sleepSource) =>
+    sleepSource != kDeviceRestNightSource &&
+    inBedOnlyNight(sleepSource, kOuraFamily);
+
+/// [ouraSleepEstimate] over `[from, to]` off [levels] and [angles]: when each ended
+/// (epoch seconds) and its value. Pure, so a backfill can run it off this isolate.
+Map<String, Object?>? ouraSleepEstimateOf(
+    List<(int, int)> levels, List<(int, double)> angles, int from, int to) {
   final m = ana.sleepFromMovement(
-    levels: [for (final r in levels) (r['level'] as num).toInt()],
-    levelEndSec: [for (final r in levels) (r['rec_ts'] as num).toInt()],
-    maxAngleDeg: [for (final r in angles) (r['angle'] as num).toDouble()],
-    angleEndSec: [for (final r in angles) (r['rec_ts'] as num).toInt()],
+    levels: [for (final (_, x) in levels) x],
+    levelEndSec: [for (final (end, _) in levels) end],
+    maxAngleDeg: [for (final (_, x) in angles) x],
+    angleEndSec: [for (final (end, _) in angles) end],
     fromSec: from,
     toSec: to,
   );

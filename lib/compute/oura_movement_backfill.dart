@@ -47,7 +47,7 @@ Future<int> backfillOuraMovementOnce() async {
   final id = active.$1;
   final reset = ResetGate.generation;
 
-  final replay = OuraArchiveReplay(kOuraEvtMovementTimeline);
+  final replay = OuraArchiveReplay({kOuraEvtMovementTimeline});
   if (!await LocalDb.eachArchivedFrame(id, replay.reasons, replay.add)) return 0;
   await replay.finish();
   // Read after the archive, which takes the time: a day deleted meanwhile counts.
@@ -55,30 +55,24 @@ Future<int> backfillOuraMovementOnce() async {
   if (deleted == null) return 0;
 
   final records = replay.records;
-  final stored = await _storedLevels(id);
+  final stored = [
+    for (final (sec, x) in await storedOuraSteps(id, 'dev_movement_level'))
+      (sec, x.toInt()),
+  ];
   final (add, all) = await Isolate.run(
-      () => newMovementLevels(_levelsOf(records), stored, deleted));
+      () => newMovementLevels(ouraLevelsOf(records), stored, deleted));
 
-  final from = await _rowsFrom(id);
+  final from = await ouraRowsFrom(id);
   final rows = [
     for (final (sec, level) in add)
-      if (from != null && sec >= from) (sec, level),
+      if (from != null && sec >= from)
+        NeutralSample(
+            anchor: TimeAnchor.measured, tsEpoch: sec, movementLevel: level),
   ];
-  for (var i = 0; i < rows.length; i += _kRowsPerCommit) {
-    await LocalDb.commitSyncBatch(const [], const [],
-        deviceId: id,
-        deviceFamily: kOuraFamily,
-        resetGeneration: reset,
-        neutrals: [
-          for (final (sec, level)
-              in rows.sublist(i, math.min(i + _kRowsPerCommit, rows.length)))
-            NeutralSample(
-                anchor: TimeAnchor.measured, tsEpoch: sec, movementLevel: level),
-        ]);
-  }
+  await bankOuraRows(id, rows, reset);
 
   var changed = 0;
-  for (final day in _daysOf(all)) {
+  for (final day in ouraDaysOf(all)) {
     if (ResetGate.changedSince(reset)) return changed;
     if (await _giveMovement(day, all)) changed++;
   }
@@ -87,8 +81,20 @@ Future<int> backfillOuraMovementOnce() async {
   return changed;
 }
 
+/// Store [rows] of ring [id] beside what is there, as a sync does, in the store of
+/// [reset] or not at all.
+Future<void> bankOuraRows(String id, List<NeutralSample> rows, int reset) async {
+  for (var i = 0; i < rows.length; i += _kRowsPerCommit) {
+    await LocalDb.commitSyncBatch(const [], const [],
+        deviceId: id,
+        deviceFamily: kOuraFamily,
+        resetGeneration: reset,
+        neutrals: rows.sublist(i, math.min(i + _kRowsPerCommit, rows.length)));
+  }
+}
+
 /// Every level in [records], when its 30 s ended, as the adapter stamps it.
-OuraLevels _levelsOf(
+OuraLevels ouraLevelsOf(
         List<({int ms, int capturedAtMs, OuraEvent event})> records) =>
     [
       for (final r in records)
@@ -103,17 +109,18 @@ OuraLevels _levelsOf(
     ];
 
 /// What of [read] is new beside the [stored] rows, and both together, oldest first.
-/// Nothing from a [deleted] window is taken.
+/// Nothing from a [deleted] window is taken. Levels, or any other value per 30 s of
+/// which the higher one counts.
 ///
 /// A record can be there twice, stamped a second or two apart by two clocks, and
 /// the bars take two steps less than half a step apart for one, with the higher
 /// level. So a step beside one that says as much already adds nothing.
-(OuraLevels, OuraLevels) newMovementLevels(
-    OuraLevels read, OuraLevels stored, List<(int, int)> deleted) {
+(List<(int, T)>, List<(int, T)>) newMovementLevels<T extends num>(
+    List<(int, T)> read, List<(int, T)> stored, List<(int, int)> deleted) {
   const near = kOuraMovementStepSec ~/ 2;
-  final all = SplayTreeMap<int, int>.fromIterables(
+  final all = SplayTreeMap<int, T>.fromIterables(
       [for (final (sec, _) in stored) sec], [for (final (_, x) in stored) x]);
-  final add = SplayTreeMap<int, int>();
+  final add = SplayTreeMap<int, T>();
   for (final (sec, level) in read) {
     if (deleted.any((w) => sec >= w.$1 && sec < w.$2)) continue;
     var known = false;
@@ -126,26 +133,26 @@ OuraLevels _levelsOf(
     all[sec] = level;
     add[sec] = level;
   }
-  OuraLevels list(Map<int, int> m) =>
+  List<(int, T)> list(Map<int, T> m) =>
       [for (final MapEntry(:key, :value) in m.entries) (key, value)];
   return (list(add), list(all));
 }
 
-/// The levels of ring [id] already stored, oldest first.
-Future<OuraLevels> _storedLevels(String id) async => [
+/// What ring [id]'s raw rows hold in [column] (one of `decoded_onehz`), oldest first.
+Future<List<(int, num)>> storedOuraSteps(String id, String column) async => [
       for (final r in await (await LocalDb.instance).rawQuery(
-        'SELECT rec_ts, dev_movement_level AS x FROM decoded_onehz '
-        'WHERE device_id = ? AND dev_movement_level IS NOT NULL '
+        'SELECT rec_ts, $column AS x FROM decoded_onehz '
+        'WHERE device_id = ? AND $column IS NOT NULL '
         'ORDER BY rec_ts',
         [id],
       ))
-        ((r['rec_ts'] as num).toInt(), (r['x'] as num).toInt()),
+        ((r['rec_ts'] as num).toInt(), r['x'] as num),
     ];
 
-/// The second from which ring [id]'s raw rows are still kept, so that a level gets
+/// The second from which ring [id]'s raw rows are still kept, so that a value gets
 /// a row of its own only where it has such rows for company: what the prune took
 /// must not come back. Null when none are.
-Future<int?> _rowsFrom(String id) async {
+Future<int?> ouraRowsFrom(String id) async {
   final first = (await (await LocalDb.instance).rawQuery(
     'SELECT rec_ts FROM decoded_onehz WHERE device_id = ? '
     'AND $kReadingRowSql ORDER BY ts_ms LIMIT 1',
@@ -158,11 +165,11 @@ Future<int?> _rowsFrom(String id) async {
       await LocalDb.getCursorInt(LocalDb.kDecodedPrunedBeforeCursor) ?? 0);
 }
 
-/// The local days a night in [levels] can end on.
-List<String> _daysOf(OuraLevels levels) {
-  if (levels.isEmpty) return const [];
+/// The local days a night in [steps] can end on.
+List<String> ouraDaysOf(List<(int, num)> steps) {
+  if (steps.isEmpty) return const [];
   DateTime at(int sec) => DateTime.fromMillisecondsSinceEpoch(sec * 1000);
-  final first = at(levels.first.$1), last = at(levels.last.$1);
+  final first = at(steps.first.$1), last = at(steps.last.$1);
   final end = DateTime(last.year, last.month, last.day + 1);
   return [
     for (var d = DateTime(first.year, first.month, first.day);
@@ -173,18 +180,31 @@ List<String> _daysOf(OuraLevels levels) {
 }
 
 /// Put the bars of [day]'s night into its stored result.
-Future<bool> _giveMovement(String day, OuraLevels all) async {
+Future<bool> _giveMovement(String day, OuraLevels all) {
+  final around = ouraStepsAround(day, all);
+  return around.isEmpty
+      ? Future.value(false)
+      : changeStoredDay(day, (json) => withMovementNight(json, around));
+}
+
+/// Those of [steps] the night ending on [day] can hold.
+List<(int, T)> ouraStepsAround<T extends num>(String day, List<(int, T)> steps) {
+  // A night belongs to the day it ends on, and begins the day before.
+  final noon = DateTime.parse('$day 12:00:00').millisecondsSinceEpoch ~/ 1000;
+  return [
+    for (final s in steps)
+      if ((s.$1 - noon).abs() <= 48 * 3600) s,
+  ];
+}
+
+/// Replace [day]'s stored result by what [change] makes of it, off this isolate;
+/// null leaves it. Returns whether it changed.
+Future<bool> changeStoredDay(
+    String day, String? Function(String json) change) async {
   final row = await LocalDb.dayResult(day);
   if (row == null || (row['skipped'] as num?)?.toInt() == 1) return false;
   final json = row['payload_json'] as String;
-  // A night belongs to the day it ends on, and begins the day before.
-  final noon = DateTime.parse('$day 12:00:00').millisecondsSinceEpoch ~/ 1000;
-  final around = [
-    for (final s in all)
-      if ((s.$1 - noon).abs() <= 48 * 3600) s,
-  ];
-  if (around.isEmpty) return false;
-  final next = await Isolate.run(() => withMovementNight(json, around));
+  final next = await Isolate.run(() => change(json));
   if (next == null) return false;
   // In place: its version, its stamps and its other columns stay.
   await LocalDb.rewriteDayPayload(

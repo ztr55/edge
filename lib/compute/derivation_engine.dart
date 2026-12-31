@@ -33,6 +33,7 @@ import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
 import 'oura_movement_backfill.dart' show backfillOuraMovementOnce;
+import 'oura_sleep_estimate_backfill.dart' show backfillOuraSleepEstimateOnce;
 import 'oura_step_backfill.dart' show backfillOuraStepsOnce;
 import 'strain_backfill.dart' show backfillStrainScale;
 import 'stress_backfill.dart' show backfillStressScale;
@@ -2114,8 +2115,9 @@ import 'vendor_sleep.dart';
 // 8bf6599; analytics ab62910, sleepFromMovement), in `sleep_estimate` (oura_inputs.dart
 // ouraSleepEstimate). Shown on Sleep, marked as an estimate; tst_min, efficiency,
 // awakenings, stages, sleep debt and every series stay without a value from it. Rows
-// that hold only an angle are no reading of the wearer (db.dart kReadingRowSql). Only
-// from records synced since. Days of other devices do not move.
+// that hold only an angle are no reading of the wearer (db.dart kReadingRowSql). Nights
+// synced before get theirs once, off the archive (oura_sleep_estimate_backfill.dart).
+// Days of other devices do not move.
 const int kAlgoVersion = 156;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
@@ -4335,6 +4337,13 @@ class DerivationEngine {
           if (n > 0) _log('[derive] ring movement: $n stored night(s) filled in');
         } catch (e) {
           _log('[derive] ring movement failed (will retry): $e');
+        }
+        // Then, with that, the estimate of the time asleep in them.
+        try {
+          final n = await backfillOuraSleepEstimateOnce();
+          if (n > 0) _log('[derive] ring sleep estimate: $n stored night(s) filled in');
+        } catch (e) {
+          _log('[derive] ring sleep estimate failed (will retry): $e');
         }
         // Raw-free: old days that booked tonight's sleep as a nap.
         try {

@@ -33,7 +33,7 @@ Future<int> backfillOuraStepsOnce() async {
   final deleted = await LocalDb.redriveExcludedWindows();
   if (deleted == null) return 0;
 
-  final replay = OuraArchiveReplay(kOuraEvtActivityInfo);
+  final replay = OuraArchiveReplay({kOuraEvtActivityInfo});
   if (!await LocalDb.eachArchivedFrame(id, replay.reasons, replay.add)) return 0;
   await replay.finish();
   final steps = <(int, int)>[
