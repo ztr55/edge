@@ -1460,6 +1460,10 @@ class NightStack extends CustomPainter implements GuidePlot {
 /// A STILL STRETCH AND A MISSING ONE ARE NOT THE SAME MARK, as in [DayLanes]:
 /// still keeps the hairline at the foot, and a stretch nobody measured changes the
 /// ground.
+///
+/// Under the hairline a strip can say when its wearer was presumably awake. A strip
+/// and not a tint behind the bars: the ground already means "not recorded", and it
+/// runs on through the strip, so an empty strip over it is no sleep.
 class MovementLane extends CustomPainter implements GuidePlot {
   @override
   Color get guideLineColor => C.domMove;
@@ -1471,13 +1475,19 @@ class MovementLane extends CustomPainter implements GuidePlot {
   /// The surface's palette — the ground colour and the solved ink.
   final P p;
 
+  /// Stretches presumed awake, as (from, to) fractions of the plot.
+  final List<(double, double)> awake;
+
   /// As [NightStack.selectedX].
   final double? selectedX;
 
-  MovementLane(this.bars, this.p, {this.selectedX});
+  MovementLane(this.bars, this.p, {this.awake = const [], this.selectedX});
 
-  /// The lane's height, a [NightStack] lane's.
-  static const height = 44.0;
+  /// The lane's height, a [NightStack] lane's, and what the strip of [awake] adds.
+  static const height = 44.0, awakeHeight = 12.0;
+
+  /// The colour of the strip: none of the night's other lanes has it.
+  static Color awakeInk(P p) => p.on(C.pink);
 
   @override
   void paint(Canvas cv, Size s) {
@@ -1486,7 +1496,8 @@ class MovementLane extends CustomPainter implements GuidePlot {
     final ground = Paint()..color = p.card2;
     final watched = Paint()..color = ink.withValues(alpha: .40);
     // The room a [NightStack] lane leaves above and below its line.
-    final foot = s.height - 6, top = s.height - 14;
+    final lane = awake.isEmpty ? s.height : s.height - awakeHeight;
+    final foot = lane - 6, top = lane - 14;
     double x(double f) => f.clamp(0.0, 1.0) * s.width;
     // One mark per run of stretches that touch: drawn one by one, their smoothed
     // edges show as a seam at every join.
@@ -1512,6 +1523,13 @@ class MovementLane extends CustomPainter implements GuidePlot {
         Paint()..color = ink,
       );
     }
+    final up = Paint()..color = awakeInk(p);
+    for (final (a, b) in awake) {
+      final l = x(a), r = x(b);
+      if (r <= l) continue;
+      cv.drawRect(
+          Rect.fromLTRB(l, lane, max(r, l + 1), s.height - 4), up);
+    }
     final at = selectedX?.clamp(0.0, 1.0);
     if (at != null) {
       cv.drawLine(
@@ -1526,7 +1544,10 @@ class MovementLane extends CustomPainter implements GuidePlot {
 
   @override
   bool shouldRepaint(covariant MovementLane o) =>
-      o.bars != bars || o.selectedX != selectedX || o.p.dark != p.dark;
+      o.bars != bars ||
+      o.awake != awake ||
+      o.selectedX != selectedX ||
+      o.p.dark != p.dark;
 }
 
 /// The context behind a day's curve: when you were asleep, when you worked

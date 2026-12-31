@@ -390,6 +390,22 @@ class SleepData {
     );
   }
 
+  /// When its wearer was PRESUMABLY awake on such a night, as `(start, end)` in epoch
+  /// seconds. Empty without a [sleepEstimate], and on one stored without them. They are
+  /// drawn beside [movement], so none on a night without that.
+  List<(int, int)> get presumedAwake {
+    if (sleepEstimate == null || movement.isEmpty) return const [];
+    final all = (night['sleep_estimate'] as Map)['awake_stretches'];
+    if (all is! List) return const [];
+    return [
+      for (final e in all)
+        if (e is Map)
+          if ((e['start_ts'], e['end_ts']) case (final int from, final int to)
+              when to > from)
+            (from, to),
+    ];
+  }
+
   static int _indexAt(List<int> ts, int t) {
     var lo = 0;
     for (var i = 0; i < ts.length; i++) {
@@ -1113,6 +1129,20 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
   ({int asleep, int awake, int unknown, int percent})? _estimate(SleepData d) =>
       WearableDisplay.instance.showEstimates ? d.sleepEstimate : null;
 
+  /// The night's [SleepData.presumedAwake], unless Settings hides estimates.
+  List<(int, int)> _presumedAwake(SleepData d) =>
+      WearableDisplay.instance.showEstimates ? d.presumedAwake : const [];
+
+  /// "Presumably awake" where second [t] of the night lies in such a stretch. At
+  /// waking the last half minute speaks: the stretches end with a whole one.
+  String? _awakeAt(BuildContext c, SleepData d, int t) {
+    final wake = (d.night['wake_ts'] as num?)?.round();
+    final at = wake == null ? t : math.min(t, wake - 30);
+    return _presumedAwake(d).any((s) => at >= s.$1 && at < s.$2)
+        ? (AppLocalizations.of(c)?.sleepDetailPresumedAwake ?? 'Presumably awake')
+        : null;
+  }
+
   /// Total sleep, when it ran, and the two ratios that qualify it. Everything
   /// here is measured, or says that it is estimated; nothing is a judgement.
   Widget _answer(BuildContext c, P p, SleepData d, Map<String, dynamic> n) {
@@ -1197,6 +1227,10 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
               if (e.unknown > 0)
                 l?.sleepDetailEstimateUnknown(hm(e.unknown)) ??
                     'Not recorded: ${hm(e.unknown)}.',
+              if (_presumedAwake(d).isNotEmpty)
+                l?.sleepDetailPresumedAwakeExplain ??
+                    'The single awake times in the chart below are uncertain; some '
+                        'were probably sleep.',
             ].join(' '),
             style: F.over.copyWith(color: p.ink3, height: 1.5),
           ),
@@ -2035,6 +2069,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
       base,
       for (final x in _signalCells(c, p, d, t))
         '${x.label} ${x.value ?? none}',
+      ?_awakeAt(c, d, t),
     ].join(', ');
   }
 
@@ -2085,6 +2120,8 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         scrubbed: scrubbed,
         color: stageInk ?? p.ink2,
         cells: cells,
+        note: _awakeAt(c, d, t),
+        reserveNote: _presumedAwake(d).isNotEmpty,
       ),
     );
   }
@@ -2798,6 +2835,21 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         legend.add((loc?.dayTimelineNotRecorded ?? 'Not recorded', p.card2));
       }
     }
+    // What the estimate above calls awake, in a strip of that lane.
+    final awake = bars.isEmpty
+        ? const <(double, double)>[]
+        : [
+            for (final (from, to) in _presumedAwake(d))
+              if (to > t0 && from < t1)
+                ((from - t0) / (t1 - t0), (to - t0) / (t1 - t0)),
+          ];
+    if (awake.isNotEmpty) {
+      legend.add((loc?.sleepDetailPresumedAwake ?? 'Presumably awake',
+          MovementLane.awakeInk(p)));
+    }
+    final movementHeight = bars.isEmpty
+        ? 0.0
+        : MovementLane.height + (awake.isEmpty ? 0 : MovementLane.awakeHeight);
 
     if (series.isEmpty && bars.isEmpty) {
       return summary.isEmpty
@@ -2818,10 +2870,11 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         : Column(children: [
             if (series.isNotEmpty) Expanded(child: lines),
             SizedBox(
-              height: MovementLane.height,
+              height: movementHeight,
               child: CustomPaint(
                   size: Size.infinite,
-                  painter: MovementLane(bars, p, selectedX: cursorX)),
+                  painter: MovementLane(bars, p,
+                      awake: awake, selectedX: cursorX)),
             ),
           ]);
     return Surface(
@@ -2833,9 +2886,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         ChartFrame(
           title: loc?.sleepDetailThroughTheNight ?? 'Through the night',
           unit: units.join(' · '),
-          height: 44.0 * series.length +
-              (bars.isEmpty ? 0 : MovementLane.height) +
-              20,
+          height: 44.0 * series.length + movementHeight + 20,
           xLabels: [
             clockOfTs(n['onset_ts'] as num?),
             clockOfTs(n['wake_ts'] as num?),

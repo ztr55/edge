@@ -318,7 +318,8 @@ HeatMap(List<List<double?>> weeks, Color color, Color track)  // null = no data
 NightStack(List<List<double>> series, List<Color> colors,
            {List<AxisSpec?>? axes})   // one per lane; lanes are different units
 MovementLane(List<(double, double, int?)> bars, P p,
-             {double? selectedX})      // under a NightStack; null = no record
+             {List<(double, double)> awake,   // presumed awake: a strip below
+              double? selectedX})      // under a NightStack; null = no record
 
 // paint_activity.dart — positions are normalised 0…1, origin top-left
 RouteMap(List<Offset> pts, {List<double>? pace, Color slow, Color fast,

@@ -1855,6 +1855,8 @@
   "sleepDetailEstimateEfficiency": "EFICIENCIA",
   "sleepDetailEstimateExplain": "Estimado a partir de tus movimientos y redondeado a 5 minutos. Estar despierto sin moverte cuenta como sueño, así que quizá dormiste menos.",
   "sleepDetailEstimateUnknown": "Sin registrar: {time}.",
+  "sleepDetailPresumedAwake": "Probablemente despierto",
+  "sleepDetailPresumedAwakeExplain": "Los momentos despierto del gráfico de abajo son inciertos; algunos fueron probablemente sueño.",
   "sleepDetailWindowBedtimeEstimateBody": "No indica cuándo dormías. El tiempo dormido de arriba es una estimación.",
   "sleepDetailNoStagesEstimateBody": "Además de tu tiempo en cama, solo existe la estimación de arriba. Los datos de este dispositivo aún no bastan para calcular las fases del sueño.",
   "sleepDetailWindowRest": "Tiempo en cama provisional",

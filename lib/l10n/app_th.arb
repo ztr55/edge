@@ -8670,6 +8670,8 @@
   "sleepDetailEstimateEfficiency": "ประสิทธิภาพ",
   "sleepDetailEstimateExplain": "ประมาณจากการเคลื่อนไหวของคุณ ปัดเป็นช่วงละ 5 นาที การนอนนิ่งโดยไม่หลับจะนับเป็นการหลับ คุณจึงอาจหลับน้อยกว่านี้",
   "sleepDetailEstimateUnknown": "ไม่ได้บันทึก: {time}",
+  "sleepDetailPresumedAwake": "น่าจะตื่นอยู่",
+  "sleepDetailPresumedAwakeExplain": "ช่วงเวลาที่ตื่นแต่ละช่วงในกราฟด้านล่างไม่แน่นอน บางช่วงน่าจะเป็นการหลับ",
   "sleepDetailWindowBedtimeEstimateBody": "อุปกรณ์ไม่ได้บอกว่าคุณหลับเมื่อไร ระยะเวลาที่หลับด้านบนเป็นค่าประมาณ",
   "sleepDetailNoStagesEstimateBody": "นอกจากเวลาบนเตียงแล้ว มีเพียงค่าประมาณด้านบน ข้อมูลจากอุปกรณ์นี้ยังไม่พอสำหรับแบ่งระยะการนอน",
   "sleepDetailWindowRest": "เวลาบนเตียงเบื้องต้น",
