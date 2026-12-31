@@ -5,11 +5,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/compute/vendor_sleep.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/state/locale_controller.dart';
 import 'package:openstrap_edge/state/prefs.dart';
 import 'package:openstrap_edge/ui2/profile/wearable_numbers.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/bundled_fonts.dart';
 
 final _bed = DateTime(2026, 5, 19, 22, 40).millisecondsSinceEpoch ~/ 1000;
 
@@ -184,5 +187,35 @@ void main() {
           lang: lang, scale: 1.3, width: 320);
       expect(t.takeException(), isNull);
     });
+  }
+
+  // The longest usual figures, in the real fonts: "10 Std. 45 Min." beside
+  // "2 Std. 35 Min.".
+  for (final lang in ['de', 'en', 'es', 'fr', 'hi', 'pt', 'ru', 'th', 'zh']) {
+    for (final scale in [1.0, 1.3]) {
+      testWidgets('$lang at $scale: no figure runs into the next', (t) async {
+        final lc = LocaleController.seed(lang)..useForPresentation();
+        addTearDown(lc.dispose);
+        await t.runAsync(loadFonts);
+        await _pump(t, _data(800, asleep: 645), lang: lang, scale: scale, width: 360);
+        final values = [hm(645), hm(155), '81%'];
+        final at = [for (final v in values) t.getRect(find.text(v))];
+        final card = t.getRect(
+            find.ancestor(of: find.text(values.last), matching: find.byType(Surface)));
+        for (final (i, v) in values.indexed) {
+          expect(at[i].right, lessThanOrEqualTo(card.right - S.x4), reason: v);
+          // Whole and at its own size, on one line.
+          expect(find.ancestor(of: find.text(v), matching: find.byType(FittedBox)),
+              findsNothing);
+          expect(at[i].height, lessThan(17 * scale * 1.8), reason: v);
+          for (final next in at.skip(i + 1)) {
+            expect(next.left - at[i].right >= S.x5 - .1 || next.top >= at[i].bottom,
+                isTrue,
+                reason: '$v touches the next one');
+          }
+        }
+        expect(t.takeException(), isNull);
+      });
+    }
   }
 }

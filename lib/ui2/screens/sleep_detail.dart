@@ -1218,11 +1218,13 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
               style:
                   F.cap.copyWith(color: p.ink2, fontWeight: FontWeight.w600)),
           const SizedBox(height: S.x3),
-          InlineMetrics([
-            (l?.sleepDetailEstimateAsleep ?? 'ASLEEP', hm(e.asleep), C.indigo),
-            (l?.sleepDetailEstimateAwake ?? 'AWAKE', hm(e.awake), C.orange),
+          _Figures([
+            (l?.sleepDetailEstimateAsleep ?? 'ASLEEP', hm(e.asleep),
+                p.on(C.indigo)),
+            (l?.sleepDetailEstimateAwake ?? 'AWAKE', hm(e.awake),
+                p.on(C.orange)),
             (l?.sleepDetailEstimateEfficiency ?? 'EFFICIENCY',
-                _pct(e.percent.toDouble()), C.green),
+                _pct(e.percent.toDouble()), p.on(C.green)),
           ]),
           const SizedBox(height: S.x3),
           Text(
@@ -2976,6 +2978,34 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         ],
       ]),
     );
+  }
+}
+
+// ── figures in a row ────────────────────────────────────────────────────────
+
+/// [InlineMetrics] for long values: each figure is as wide as it needs, at least
+/// [S.x5] from the next, and one that no longer fits goes to the next line. In three
+/// equal columns "10 Std. 45 Min." ran into its neighbour.
+class _Figures extends StatelessWidget {
+  /// Label, value and the ink of the value.
+  final List<(String, String, Color)> items;
+  const _Figures(this.items);
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Wrap(spacing: S.x5, runSpacing: S.x3, children: [
+      for (final (label, value, ink) in items)
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: F.over.copyWith(color: p.ink3)),
+            const SizedBox(height: S.x1),
+            Text(value, style: F.n17.copyWith(color: ink)),
+          ],
+        ),
+    ]);
   }
 }
 
