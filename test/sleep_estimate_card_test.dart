@@ -208,6 +208,24 @@ void main() {
     expect(_mark, findsOneWidget);
   });
 
+  for (final asleep in [null, 411.6]) {
+    testWidgets('a time in bed says once that it has no stages, estimate: $asleep',
+        (t) async {
+      await _pump(t, _data(463.4, asleep: asleep));
+      expect(find.text('No hypnogram for this night'), findsNothing);
+      expect(find.textContaining('One was missing'), findsNothing);
+      expect(find.text('No stage split for this night'), findsOneWidget);
+      expect(find.textContaining('not enough to work out sleep stages yet'),
+          findsOneWidget);
+    });
+  }
+
+  testWidgets('a night asleep without a chart still says what was missing',
+      (t) async {
+    await _pump(t, _data(450, own: true));
+    expect(find.text('No hypnogram for this night'), findsOneWidget);
+  });
+
   testWidgets('a night with a time asleep of its own shows no estimate', (t) async {
     await _pump(t, _data(450, asleep: 300, own: true));
     expect(_mark, findsNothing);

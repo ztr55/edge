@@ -1038,6 +1038,10 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
 
     final n = d.night;
     final unusual = _unusual(c, p, d, n);
+    // A time in bed has no chart of stages, and nothing is missing for one: the
+    // Stages section below says so, once and with the true reason.
+    final noChart =
+        d.inBedOnly && _deviceNight(d) == null && d.stages.isEmpty;
 
     // The stepper names the night, so the nav bar does not say it twice. With
     // one night on disk there is no stepper, and then the subtitle is the only
@@ -1052,7 +1056,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
       _answer(c, p, d, n),
 
       // ── 2 · THE NIGHT ITSELF ──
-      const SizedBox(height: S.x3),
+      if (!noChart || d.deviceNights.isNotEmpty) const SizedBox(height: S.x3),
       // Ours, or any paired device's own staging of the same night — shown
       // side by side as alternatives, never merged.
       if (d.deviceNights.isNotEmpty) ...[
@@ -1078,7 +1082,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
       ],
       if (_deviceNight(d) case final dn?)
         _night(c, p, d, dn, device: dn)
-      else
+      else if (!noChart)
         _night(c, p, d, n),
 
       // ── 2b · WHOSE WINDOW IS THIS ──
