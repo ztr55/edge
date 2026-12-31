@@ -32,6 +32,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
+import 'oura_movement_backfill.dart' show backfillOuraMovementOnce;
 import 'oura_step_backfill.dart' show backfillOuraStepsOnce;
 import 'strain_backfill.dart' show backfillStrainScale;
 import 'stress_backfill.dart' show backfillStressScale;
@@ -4316,6 +4317,13 @@ class DerivationEngine {
           if (n > 0) _log('[derive] ring steps: $n stored day(s) filled in');
         } catch (e) {
           _log('[derive] ring steps failed (will retry): $e');
+        }
+        // And the movement of its nights from before that could be read.
+        try {
+          final n = await backfillOuraMovementOnce();
+          if (n > 0) _log('[derive] ring movement: $n stored night(s) filled in');
+        } catch (e) {
+          _log('[derive] ring movement failed (will retry): $e');
         }
         // Raw-free: old days that booked tonight's sleep as a nap.
         try {

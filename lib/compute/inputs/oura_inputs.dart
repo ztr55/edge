@@ -392,20 +392,38 @@ const String kOuraMovementMethod = 'device_levels_30s';
 /// ring keeps to itself. It covers the time in bed, asleep or not.
 Future<Map<String, Object?>?> ouraMovementNight(
     String deviceId, Object? window) async {
-  final v = window is Map && window['value'] is Map ? window['value'] : window;
-  if (v is! Map) return null;
-  final on = v['onset_ms'], off = v['offset_ms'];
-  if (on is! num || off is! num) return null;
-  final from = (on / 1000).round(), to = (off / 1000).round();
+  final night = nightWindowSec(window);
+  if (night == null) return null;
+  final (from, to) = night;
   final rows = await (await LocalDb.instance).rawQuery(
     'SELECT rec_ts, dev_movement_level AS x FROM decoded_onehz '
     'WHERE device_id = ? AND device_family = ? AND rec_ts >= ? '
     'AND rec_ts <= ? AND dev_movement_level IS NOT NULL ORDER BY rec_ts',
     [deviceId, kOuraFamily, from, to + ana.kMovementStepSec],
   );
+  return ouraMovementBars([
+    for (final r in rows)
+      ((r['rec_ts'] as num).toInt(), (r['x'] as num).toInt()),
+  ], from, to);
+}
+
+/// The first and last second of the night in [window] (a stored sleep window: its
+/// envelope, or its value), or null when it holds none.
+(int, int)? nightWindowSec(Object? window) {
+  final v = window is Map && window['value'] is Map ? window['value'] : window;
+  if (v is! Map) return null;
+  final on = v['onset_ms'], off = v['offset_ms'];
+  if (on is! num || off is! num) return null;
+  return ((on / 1000).round(), (off / 1000).round());
+}
+
+/// [ouraMovementNight] over `[from, to]` off [steps]: when each ended (epoch
+/// seconds) and its level. Pure, so a backfill can run it off this isolate.
+Map<String, Object?>? ouraMovementBars(
+    List<(int, int)> steps, int from, int to) {
   final bars = ana.movementBars(
-    [for (final r in rows) (r['x'] as num).toInt()],
-    [for (final r in rows) (r['rec_ts'] as num).toInt()],
+    [for (final (_, level) in steps) level],
+    [for (final (end, _) in steps) end],
     fromSec: from,
     toSec: to,
   );
