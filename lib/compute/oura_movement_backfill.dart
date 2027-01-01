@@ -22,7 +22,7 @@ import '../ble/adapters/adapter.dart' show NeutralSample;
 import '../data/day_label.dart';
 import '../data/db.dart';
 import '../sync/reset_gate.dart';
-import 'inputs/canonical.dart' show activeWearable;
+import 'inputs/canonical.dart' show activeWearable, seriesMethodFor;
 import 'inputs/oura_inputs.dart';
 import 'oura_archive_replay.dart';
 
@@ -197,10 +197,10 @@ List<(int, T)> ouraStepsAround<T extends num>(String day, List<(int, T)> steps) 
   ];
 }
 
-/// Replace [day]'s stored result by what [change] makes of it, off this isolate;
-/// null leaves it. Returns whether it changed.
-Future<bool> changeStoredDay(
-    String day, String? Function(String json) change) async {
+/// Replace [day]'s stored result by what [change] makes of it, off this isolate, and
+/// its trend values by [series]; null leaves both. Returns whether it changed.
+Future<bool> changeStoredDay(String day, String? Function(String json) change,
+    {Map<String, double?> series = const {}}) async {
   final row = await LocalDb.dayResult(day);
   if (row == null || (row['skipped'] as num?)?.toInt() == 1) return false;
   final json = row['payload_json'] as String;
@@ -208,7 +208,8 @@ Future<bool> changeStoredDay(
   if (next == null) return false;
   // In place: its version, its stamps and its other columns stay.
   await LocalDb.rewriteDayPayload(
-      day, (row['algo_version'] as num).toInt(), next);
+      day, (row['algo_version'] as num).toInt(), next,
+      series: series, seriesMethod: seriesMethodFor(kOuraFamily));
   return true;
 }
 

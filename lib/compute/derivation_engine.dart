@@ -32,6 +32,7 @@ import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'quiet_level_seed.dart' show seedQuietHrrHistoryOnce;
+import 'oura_calories_backfill.dart' show backfillOuraCaloriesOnce;
 import 'oura_movement_backfill.dart' show backfillOuraMovementOnce;
 import 'oura_sleep_estimate_backfill.dart' show backfillOuraSleepEstimateOnce;
 import 'oura_step_backfill.dart' show backfillOuraStepsOnce;
@@ -2125,8 +2126,9 @@ import 'vendor_sleep.dart';
 // off heart rate, which the ring hardly has by day. No level or no weight, no value.
 // No workout is added on top: the ring counted its minutes. No total: that needs the
 // light movement too. Rows that hold only a level are no reading of the wearer (db.dart
-// kReadingRowSql), so nights, scores and the data edge stay as they were. Only from
-// records synced since. Strain and zones do not move, nor do days of other devices.
+// kReadingRowSql), so nights, scores and the data edge stay as they were. Days synced
+// before get theirs once, off the archive (oura_calories_backfill.dart). Strain and
+// zones do not move, nor do days of other devices.
 const int kAlgoVersion = 157;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
@@ -4353,6 +4355,13 @@ class DerivationEngine {
           if (n > 0) _log('[derive] ring sleep estimate: $n stored night(s) filled in');
         } catch (e) {
           _log('[derive] ring sleep estimate failed (will retry): $e');
+        }
+        // And the calories of its days from before their activity levels were kept.
+        try {
+          final n = await backfillOuraCaloriesOnce(profile.weightKg);
+          if (n > 0) _log('[derive] ring calories: $n stored day(s) changed');
+        } catch (e) {
+          _log('[derive] ring calories failed (will retry): $e');
         }
         // Raw-free: old days that booked tonight's sleep as a nap.
         try {

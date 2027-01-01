@@ -10949,19 +10949,37 @@ class LocalDb {
   }
 
   /// Replace one stored bundle's JSON in place, same version. For raw-free
-  /// one-shot heals of fields that only live in the bundle.
+  /// one-shot heals of fields that only live in the bundle; and of one with a trend
+  /// value too, given in [series] with what [seriesMethod] says of it. The day's
+  /// version stamp stays: the rest of it is still that version's.
   static Future<void> rewriteDayPayload(
     String dayId,
     int algoVersion,
-    String payloadJson,
-  ) async {
+    String payloadJson, {
+    Map<String, double?> series = const {},
+    ({String method, String family, String cls}) Function(String key)?
+        seriesMethod,
+  }) async {
     final db = await instance;
-    await db.update(
-      'day_result',
-      {'payload_json': payloadJson},
-      where: 'day_id = ? AND algo_version = ?',
-      whereArgs: [dayId, algoVersion],
-    );
+    await db.transaction((txn) async {
+      await txn.update(
+        'day_result',
+        {'payload_json': payloadJson},
+        where: 'day_id = ? AND algo_version = ?',
+        whereArgs: [dayId, algoVersion],
+      );
+      for (final MapEntry(:key, :value) in series.entries) {
+        await txn.insert('metric_series',
+            {'date': dayId, 'key': key, 'value': value},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+        final m = seriesMethod?.call(key);
+        if (m == null) continue;
+        await txn.insert('metric_method', {
+          'date': dayId, 'key': key, //
+          'method': m.method, 'family': m.family, 'class': m.cls,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+    });
   }
 
   static Future<Map<String, dynamic>?> dayResult(String dayId, {DatabaseExecutor? executor}) async {

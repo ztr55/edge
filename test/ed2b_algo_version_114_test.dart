@@ -85,7 +85,7 @@ void main() {
     final met = src.substring(
         src.indexOf('// 156 → 157'), src.indexOf('const int kAlgoVersion'));
     for (final change in ['ouraMetCalories', 'activeKcalFromMetMinutes', 'e8c1839',
-      'dev_met', 'kReadingRowSql']) {
+      'dev_met', 'kReadingRowSql', 'oura_calories_backfill.dart']) {
       expect(met, contains(change));
     }
   });
