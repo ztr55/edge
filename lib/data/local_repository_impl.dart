@@ -642,7 +642,8 @@ class LocalRepositoryImpl extends LocalRepository {
         unit: 'min',
         note: activityNote('wear_min'),
       ),
-      // Active calories (Keytel HR→kcal over the wake span) + total daily energy
+      // Active calories (Keytel HR→kcal over the wake span, or the device's own
+      // activity level, which has no total) + total daily energy
       // (TDEE: Mifflin BMR floor + active surplus).
       'calories': _scalarMetric(
         activityBundle == null

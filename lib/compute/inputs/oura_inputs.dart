@@ -38,6 +38,10 @@
 //     asleep in the time in bed, and when its wearer was presumably awake
 //     ([ouraSleepEstimate]), shown on Sleep and read by nothing else. The rows
 //     that hold only these are no reading ([kReadingRowSql]).
+//   * its activity level per minute (`dev_met`, a multiple of rest) and the weight in
+//     the profile -> the day's active calories ([ouraMetCalories]), in place of ours
+//     off heart rate: by day the ring has too little of one. Rows with only a level
+//     are no reading either.
 // The rest of its motion and its raw PPG are banked verbatim in `raw_archive`
 // and not decoded, so the rows resting on them are unavailable with
 // [Why.notDecoded].
@@ -50,6 +54,8 @@ import 'package:openstrap_analytics/onehz.dart' as ana;
 import '../../data/day_label.dart';
 import '../../data/db.dart';
 import '../../sync/wearable_sync.dart' show wearableSyncedCursor;
+import '../onehz_pipeline.dart'
+    show MetCalories, kDeviceMetMethod, needInputNote;
 import '../substrate.dart';
 import 'canonical.dart';
 import '../vendor_sleep.dart';
@@ -264,6 +270,49 @@ int? ouraStepSum(String deviceId, Iterable<Map<String, Object?>> rows) {
   }
   return sum > 0 ? sum.round() : null;
 }
+
+/// Ring [deviceId]'s active calories on [date] for a wearer of [weightKg], off the
+/// activity levels stored for that day's minutes.
+Future<MetCalories> ouraMetCalories(
+    String? deviceId, String date, double? weightKg) async {
+  final from = localDayStartSec(date), to = localDayEndSec(date);
+  final rows = deviceId == null || from == null || to == null
+      ? const <Map<String, Object?>>[]
+      : await (await LocalDb.instance).rawQuery(
+          'SELECT rec_ts, dev_met FROM decoded_onehz '
+          'WHERE device_id = ? AND device_family = ? AND rec_ts > ? '
+          'AND rec_ts < ? AND dev_met IS NOT NULL ORDER BY rec_ts',
+          [deviceId, kOuraFamily, from - kOuraSameRecordMs ~/ 1000, to],
+        );
+  return ouraMetCaloriesOf([
+    for (final r in rows)
+      ((r['rec_ts'] as num).toInt(), (r['dev_met'] as num).toDouble()),
+  ], from ?? 0, to ?? 0, weightKg);
+}
+
+/// [ouraMetCalories] of the day `[from, to)` off [minutes], oldest first: when each
+/// was (epoch seconds) and its level. What a minute has above 1.5 times rest counts
+/// ([ana.Calories.activeMetMinutes]). One read twice, under two clocks, is stamped a
+/// second or two apart and counts once, on the day of its first stamp.
+MetCalories ouraMetCaloriesOf(
+    List<(int, double)> minutes, int from, int to, double? weightKg) {
+  final levels = <double>[];
+  int? last;
+  for (final (sec, met) in minutes) {
+    if (last != null && (sec - last) * 1000 < kOuraSameRecordMs) continue;
+    last = sec;
+    if (sec >= from && sec < to) levels.add(met);
+  }
+  if (levels.isEmpty) return (kcal: null, absent: needInputNote('device_met'));
+  final kcal = ana.Calories.activeKcalFromMetMinutes(
+      ana.Calories.activeMetMinutes(levels), weightKg);
+  return (kcal: kcal, absent: kcal == null ? needInputNote('weight_kg') : null);
+}
+
+/// The active calories in a ring's stored [day], or null. One stored before they came
+/// off the activity level holds a figure off heart rate, which is not the ring's.
+num? ouraCalories(Map day) =>
+    day['calories_method'] == kDeviceMetMethod ? scalar(day, 'calories') : null;
 
 /// The longest hole between two of the ring's own heart rates inside one rest.
 /// They come every 5 minutes. A limit of our own, checked on an Oura Ring 5: a rest
@@ -580,9 +629,16 @@ final Map<String, Cell> kOuraColumn = {
   // ponytail: serve a strap's once beats carry their source into the night.
   'irregular_rhythm': const Cell(reason: Why.beatsNotSeparated),
   'steps': wearableStepsCell,
-  // PLAN §3b: '-'. The ring keeps its own activity record, not decoded.
+  // PLAN §3b: '-'. The ring's own activity level does not stand in for heart rate here.
   'strain': const Cell(reason: Why.notDecoded),
-  'calories': const Cell(reason: Why.notDecoded),
+  // Off the ring's activity level and the profile's weight, so no measurement: what
+  // the ring serves at best is an estimate, and the method says so.
+  'calories': Cell(
+    ours: (d, _) => ouraCalories(d),
+    ourMethod: kDeviceMetMethod,
+    best: MetricClass.estimated,
+    reason: Why.noActivityLevelOrWeight,
+  ),
   'movement': const Cell(reason: Why.notDecoded),
   'auto_workouts': const Cell(reason: Why.tooSparseForWorkouts),
   'workouts_with_strap': strapWorkoutsCell,

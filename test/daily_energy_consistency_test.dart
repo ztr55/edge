@@ -469,6 +469,38 @@ void main() {
         expect(scalars['calories'], closeTo(661.58, 2.0));
       });
 
+      test("a device's own activity level stands alone: no heart rate, no credit",
+          () {
+        for (final met in <MetCalories>[
+          (kcal: 180.0, absent: null),
+          (kcal: null, absent: needInputNote('weight_kg')),
+        ]) {
+          final bundle = <String, dynamic>{};
+          final scalars = <String, dynamic>{};
+          final wake = DerivationEngine.applyDayActivity(
+            bundle: bundle,
+            scalars: scalars,
+            daySub: build(),
+            profile: older,
+            sleepOnsetSec: sleepOnset,
+            sleepOffsetSec: sleepOffset,
+            dayStartSec: dayStart,
+            dayCalendarEndSec: dayEnd + 3600,
+            dataNowSec: dayEnd + 3600,
+            sessions: [session(calories: 250.0)],
+            metCalories: met,
+          );
+          expect(scalars['calories'], met.kcal);
+          expect(wake['calories'], met.kcal);
+          expect(wake['calories_session_credit'], isNull);
+          expect(scalars['calories_total'], isNull);
+          expect(bundle['calories_total'], isNull);
+          final notes = bundle['absent_notes'] as Map;
+          expect(notes['calories'], met.absent);
+          expect(notes['calories_total'], kNoTotalFromMetNote);
+        }
+      });
+
       test('a private session is never credited', () {
         final bundle = <String, dynamic>{};
         final scalars = <String, dynamic>{};

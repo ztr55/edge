@@ -191,6 +191,13 @@ const _inputWhy = {
   'height_cm': 'Your height is not on file, and this is worked out from it.',
   'sex': 'Your sex is not on file, and the formula behind this needs it.',
   'wake_hr': 'No waking heart rate was recorded for this day.',
+  // A device that keeps its own activity level per minute (an Oura ring).
+  'device_met':
+      'Your device recorded no activity level on this day, and this is '
+          'worked out from it.',
+  'whole_day_energy':
+      'From this device\'s activity level only active energy is worked out, '
+          'not the whole day\'s.',
   'hr_samples': 'Too few heart-rate samples were recorded to work this out.',
   'resting_hr':
       'There is no resting heart rate from a scored night to measure against.',

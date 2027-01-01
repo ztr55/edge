@@ -100,6 +100,18 @@ const String kEnergyCeilingNote =
     'This day\'s estimated energy was above what a day can plausibly burn, so '
     'no figure is shown.';
 
+/// The method of active calories off a device's OWN activity level per minute.
+const String kDeviceMetMethod = 'device_met_1min';
+
+/// A day's active calories off the activity level its device keeps per minute (MET):
+/// [kcal], or null and [absent], the note saying why. Such a day takes none from
+/// heart rate, with a value or without: two measures of the same minutes are not
+/// added up, and one does not stand in for the other.
+typedef MetCalories = ({double? kcal, String? absent});
+
+/// Why such a day has no total: it has the active part only.
+final String kNoTotalFromMetNote = needInputNote('whole_day_energy');
+
 /// Least sleep a night needs before its resting HR is read (same 3 h the
 /// FINAL-night rule uses). Shorter nights do not reach the overnight low.
 const int kRhrMinSleepSec = 3 * 3600;
@@ -448,6 +460,10 @@ class DayBundleInput {
   /// the same walk the same way. Empty when nothing measured steps.
   final List<List<int>> stepSpans;
 
+  /// The day's calories off its device's own activity level, for a device that keeps
+  /// one; null for every other, whose calories come from heart rate.
+  final MetCalories? metCalories;
+
   /// Which strap measured this day — `'gen4'`, `'gen5'`, or null for UNKNOWN
   /// (unstamped historical rows, imports, the raw-hex replay path). Null is its
   /// own case, never gen4: see [Substrate.deviceFamily] and analytics'
@@ -503,12 +519,15 @@ class DayBundleInput {
     this.deviceFamily,
     this.sleepSource = 'auto',
     this.stepSpans = const [],
+    this.metCalories,
     this.useHmmStages = false,
   });
 
   Map<String, dynamic> toJson() => {
     'date': date,
     'step_spans': stepSpans,
+    if (metCalories case final m?)
+      'met_calories': {'kcal': m.kcal, 'absent': m.absent},
     'day_ts': dayTsSec,
     'day_hr': dayHr,
     'day_rr_ts_ms': dayRrTsMs,
@@ -606,6 +625,13 @@ class DayBundleInput {
         for (final r in (m['step_spans'] as List? ?? const []))
           [for (final v in (r as List)) (v as num).toInt()],
       ],
+      metCalories: switch (m['met_calories']) {
+        final Map x => (
+            kcal: (x['kcal'] as num?)?.toDouble(),
+            absent: x['absent'] as String?,
+          ),
+        _ => null,
+      },
     );
   }
 
@@ -709,6 +735,7 @@ class DayBundleInput {
     dayConfidence: dayConfidence,
     dayFlags: dayFlags,
     stepSpans: stepSpans,
+    metCalories: metCalories,
     deviceFamily: deviceFamily,
     sleepSource: sleepSource,
     useHmmStages: useHmmStages,
@@ -1384,7 +1411,10 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
       : !quiet.present
       ? (quiet.note ?? kUnknownAbsenceNote)
       : null;
-  final caloriesAbsentNote = perMin.isEmpty
+  final met = d.metCalories;
+  final caloriesAbsentNote = met != null
+      ? met.absent
+      : perMin.isEmpty
       ? needInputNote('wake_hr')
       : hrMax == null
       ? ceilingAbsentNote
@@ -1420,7 +1450,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     note: strainAbsentNote ?? kUnknownAbsenceNote,
   );
   Map<String, int> hrZones = const {};
-  double? caloriesKcal;
+  var caloriesKcal = met?.kcal;
   // Off the set, not `hrMax`: a manual or observed set needs no age.
   if (zoneSet != null && perMin.isNotEmpty) {
     hrZones = _wakeZoneMinutesFromSeries(wakeHr, zoneSet);
@@ -1454,7 +1484,8 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
     // active gate is a %HRR flex point, so without the lower reserve anchor
     // there is no gate and every wake minute bills as active. `wakeDayEnergy`
     // abstains without it; so does this, or the two drift again.
-    if (age != null &&
+    if (met == null &&
+        age != null &&
         sex != null &&
         weightKg != null &&
         heightCm != null &&
@@ -2055,6 +2086,9 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
         : [for (final z in zoneSet.zones) _round(z.lower, 0)],
     'hr_stats': ?hrStats,
     'calories': caloriesKcal == null ? null : _round(caloriesKcal, 0),
+    // Names the method where the calories are not off heart rate. A day without it
+    // has none of its device's, whatever an older version stored.
+    if (met != null) 'calories_method': kDeviceMetMethod,
     // WHY each absent activity figure is absent, keyed BY THE FIGURE'S OWN
     // NAME. `zones`, `max_hr_used`, `calories` and `calories_total` are stored
     // as bare values, so there is no envelope on them to carry a tier and a
@@ -2073,6 +2107,7 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
         'calories': caloriesAbsentNote,
         'calories_total': caloriesAbsentNote,
       },
+      if (met != null) 'calories_total': kNoTotalFromMetNote,
       if (strainScalar == null)
         'strain': strainAbsentNote ?? strainMetric.note ?? kUnknownAbsenceNote,
       if (!trimp.present)
@@ -2183,7 +2218,8 @@ Map<String, dynamic> _deriveDayBundle(Map<String, dynamic> inputJson,
       'stress': stressScore,
       'stress_si': si,
       'spo2': null,
-      // Active calories (Keytel) + nocturnal HR detail (nadir / waking HR).
+      // Active calories (Keytel, or [DayBundleInput.metCalories]) + nocturnal HR
+      // detail (nadir / waking HR).
       'calories': caloriesKcal == null ? null : _round(caloriesKcal, 0),
       'sleeping_hr_nadir': nadir,
       'sleeping_hr_nadir_ts': nadirTs?.toDouble(),

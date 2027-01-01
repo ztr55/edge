@@ -468,7 +468,8 @@ const _catalogue = <_Cat>[
   _Cat('Movement & load', [
     _CatRow('steps', 'steps', 'Counted by a pedometer, never modelled'),
     _CatRow('active_min', 'active_min', 'Minutes of movement volume, not locomotion'),
-    _CatRow('calories', 'calories', 'Active energy from heart rate and your profile'),
+    _CatRow('calories', 'calories',
+        "Active energy from heart rate, or a ring's own activity level, and your profile"),
     _CatRow('strain', 'strain', 'Cardiovascular load over the day, on 0–21'),
     _CatRow('trimp', 'trimp', 'Heart points with no cap; Strain is the 0–21 view'),
   ]),

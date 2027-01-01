@@ -31,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
+import '../../compute/onehz_pipeline.dart' show kDeviceMetMethod;
 import '../../data/day_label.dart';
 import '../../data/db.dart';
 import '../../data/local_repository.dart';
@@ -58,6 +59,7 @@ Map<String, dynamic> _payloadFacts(String payload) {
     'stress': stressBlockOf(b),
     'steps': steps is Map ? Map<String, dynamic>.from(steps) : const {},
     'imported': b is Map && b['imported'] == true,
+    'calories_method': b is Map ? b['calories_method'] : null,
     'source': b is Map ? b['source']?.toString() : null,
   };
 }
@@ -117,6 +119,10 @@ class InvestigateData {
   /// RMSSD for a missing one. Only loaded for the stress key.
   final Map<String, dynamic> stress;
 
+  /// The day's active energy is its device's own activity level, not heart rate.
+  /// Only read for the calories key.
+  final bool metCalories;
+
   const InvestigateData({
     this.day,
     this.days = const [],
@@ -136,6 +142,7 @@ class InvestigateData {
     this.windowEnd,
     this.series = const [],
     this.stress = const {},
+    this.metCalories = false,
   });
 
   static Future<InvestigateData> load(LocalRepository repo, String key,
@@ -171,19 +178,25 @@ class InvestigateData {
     String? importedFrom;
     var steps = const <String, dynamic>{};
     var stress = const <String, dynamic>{};
+    var metCalories = false;
     final payload = row?['payload_json'];
     // The day's own stress block / steps split, decoded off the UI isolate:
     // the bundle holds the 1 Hz curves and is far larger than the few values
     // read from it. The `contains` guard keeps every other key off the decode.
     final isStress = key == 'stress';
     if (payload is String &&
-        (isStress || key == 'steps' || payload.contains('"imported"'))) {
+        (isStress ||
+            key == 'steps' ||
+            key == 'calories' ||
+            payload.contains('"imported"'))) {
       // An optional side table: a payload that will not decode is an absent
       // table, not a screen that fails to load.
       try {
         final f = await Isolate.run(() => _payloadFacts(payload));
         if (isStress) stress = (f['stress'] as Map).cast<String, dynamic>();
         if (!isStress) steps = (f['steps'] as Map).cast<String, dynamic>();
+        metCalories =
+            key == 'calories' && f['calories_method'] == kDeviceMetMethod;
         if (f['imported'] == true) {
           importedFrom = f['source']?.toString() ?? 'an import';
         }
@@ -211,6 +224,7 @@ class InvestigateData {
       windowEnd: win is Map ? (win['end'] as num?)?.toInt() : null,
       series: series,
       stress: stress,
+      metCalories: metCalories,
     );
   }
 
@@ -394,7 +408,7 @@ class _InvestigateState extends State<Investigate> {
           ),
         ],
           const SizedBox(height: S.x5),
-          _method(c, spec),
+          _method(c, d.metCalories ? kMetCaloriesSpec : spec),
         ],
       ],
     );

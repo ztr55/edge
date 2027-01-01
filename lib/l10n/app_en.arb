@@ -7319,7 +7319,7 @@
   "@healthBlurbActiveMin": {
     "description": "Explore catalogue one-line description for active minutes"
   },
-  "healthBlurbCalories": "Active energy from heart rate and your profile",
+  "healthBlurbCalories": "Active energy from heart rate, or a ring's own activity level, and your profile",
   "@healthBlurbCalories": {
     "description": "Explore catalogue one-line description for calories"
   },
@@ -14547,6 +14547,10 @@
   "@supplementHeartRateToEnergyRegression1e01ee": {
     "description": "Presentation-only text for existing interface, exports or notifications."
   },
+  "supplementActiveEnergyFromActivityLevel": "From the activity level your ring keeps for every minute, as a multiple of rest: what each minute has above 1.5, times your weight. Heart rate is not used, and a workout is not added on top, because the ring has counted its minutes already. An estimate.",
+  "@supplementActiveEnergyFromActivityLevel": {
+    "description": "Method text of active energy on a ring's day. Rest is 1, so 1.5 is one and a half times rest."
+  },
   "supplementHighb1a595": "High",
   "@supplementHighb1a595": {
     "description": "Presentation-only text for existing interface, exports or notifications."
@@ -14694,6 +14698,14 @@
   "supplementNoWakingHeartRateWase66108": "No waking heart rate was recorded for this day.",
   "@supplementNoWakingHeartRateWase66108": {
     "description": "Presentation-only text for existing interface, exports or notifications."
+  },
+  "supplementNoActivityLevelFromDevice": "Your device recorded no activity level on this day, and this is worked out from it.",
+  "@supplementNoActivityLevelFromDevice": {
+    "description": "Why active energy is missing on the day of a device that keeps its own activity level per minute."
+  },
+  "supplementOnlyActiveEnergyFromDevice": "From this device's activity level only active energy is worked out, not the whole day's.",
+  "@supplementOnlyActiveEnergyFromDevice": {
+    "description": "Why there is no whole-day energy total on such a day."
   },
   "supplementNocturnalHRDipf94b8c": "Overnight HR dip",
   "@supplementNocturnalHRDipf94b8c": {
@@ -15699,6 +15711,7 @@
     "description": "How HRV was computed: our night's mean of the wearable's own RMSSD readings."
   },
   "wearableMethodRingBeats": "its own beat-to-beat intervals",
+  "wearableMethodDeviceMet": "its own activity level and your weight, an estimate",
   "wearableUnlocksTitle": "What this wearable unlocks",
   "wearableUnlocksOurs": "Measured by us",
   "wearableUnlocksDevice": "Its own values, labelled as its",
@@ -15961,6 +15974,15 @@
       "device": {
         "type": "String",
         "example": "Garmin watch"
+      }
+    }
+  },
+  "wearableWhyNoActivityLevelOrWeight": "Your {device} gave no activity level, or your profile has no weight",
+  "@wearableWhyNoActivityLevelOrWeight": {
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Oura Ring"
       }
     }
   },

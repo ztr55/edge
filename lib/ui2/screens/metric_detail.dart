@@ -122,6 +122,19 @@ class MetricSpec {
   });
 }
 
+/// How active energy is made on a day whose device keeps its own activity level, in
+/// place of the heart-rate method of `calories`.
+const kMetCaloriesSpec = MetricSpec(
+  chartKey: 'calories',
+  title: 'Active energy',
+  unit: 'kcal',
+  method: 'From the activity level your ring keeps for every minute, as a '
+      'multiple of rest: what each minute has above 1.5, times your weight. '
+      'Heart rate is not used, and a workout is not added on top, because the '
+      'ring has counted its minutes already. An estimate.',
+  citation: 'Kristiansson 2023 · ACSM',
+);
+
 const _specs = <String, MetricSpec>{
   'resting_hr': MetricSpec(
     chartKey: 'resting_hr',

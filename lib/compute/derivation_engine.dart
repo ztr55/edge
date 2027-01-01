@@ -2118,7 +2118,16 @@ import 'vendor_sleep.dart';
 // that hold only an angle are no reading of the wearer (db.dart kReadingRowSql). Nights
 // synced before get theirs once, off the archive (oura_sleep_estimate_backfill.dart).
 // Days of other devices do not move.
-const int kAlgoVersion = 156;
+// 156 → 157: the active calories of an Oura ring's day come off the ring's own activity
+// level per minute (its 0x50 records, stored as decoded_onehz.dev_met) and the weight
+// in the profile (oura_inputs.dart ouraMetCalories; analytics e8c1839,
+// activeKcalFromMetMinutes, from OpenStrap/analytics#180), in place of a hidden figure
+// off heart rate, which the ring hardly has by day. No level or no weight, no value.
+// No workout is added on top: the ring counted its minutes. No total: that needs the
+// light movement too. Rows that hold only a level are no reading of the wearer (db.dart
+// kReadingRowSql), so nights, scores and the data edge stay as they were. Only from
+// records synced since. Strain and zones do not move, nor do days of other devices.
+const int kAlgoVersion = 157;
 
 /// First algo version whose gen4 skin temp comes from u16@72. Older gen4 (or
 /// unstamped) days hold u16@68 counts and stay out of baselines and records.
@@ -7611,11 +7620,16 @@ class DerivationEngine {
       onsetSec: day.sleepOnsetSec,
       offsetSec: day.sleepOffsetSec,
     );
+    // A device that keeps its own activity level gives the day's calories off it,
+    // never heart rate. Read once, for both passes.
+    final metCalories =
+        await wearableMetCalories(daySub, day.date, profile.weightKg);
     final input = DayBundleInput(
       date: day.date,
       dayTsSec: daySub.tsSec,
       dayHr: daySub.hr,
       stepSpans: stepSpans,
+      metCalories: metCalories,
       dayRrTsMs: daySub.rrTsMs,
       dayRrMs: daySub.rrMs,
       sleepTsSec: sleepSub.tsSec,
@@ -8135,6 +8149,7 @@ class DerivationEngine {
         liveStepsReal: liveSteps.total,
         liveStepsFromStrap: liveSteps.strap,
         wearableSteps: await wearableDaySteps(daySub, day.date),
+        metCalories: metCalories,
         counterProfile: counterProfile,
         counterWearing: counterWearing,
         // The same resolution's credited spans, so the walking-cadence term
@@ -10366,6 +10381,8 @@ class DerivationEngine {
     int? wearableSteps,
     int dynHistoryDays = 0,
     List<List<int>> stepSpans = const [],
+    /// The day's calories off its device's own activity level ([MetCalories]).
+    MetCalories? metCalories,
     /// This day's `sessions` rows (`LocalDb.sessionsInRange`), for the
     /// zero-coverage credit below. Defaults to none — every existing caller
     /// keeps its old behaviour until it is threaded through.
@@ -10397,6 +10414,7 @@ class DerivationEngine {
       dynFloorG: dynFloorG,
       stepSpans: stepSpans,
       quietHrrHistory: quietHrrHistory,
+      metCalories: metCalories,
     );
     // ACTIVE ENERGY WORKOUT-GAP CREDIT. `wake['calories']` above is built
     // ENTIRELY from `daySub.hr` — the day's own continuous 1 Hz trace — and
@@ -10415,7 +10433,12 @@ class DerivationEngine {
     // never double-bill a minute the trace already counted. A day the trace
     // produced no figure for at all is left absent, same as always — this
     // fills a gap in an existing number, it does not fabricate one.
-    if (wake['calories'] != null && sessions.isNotEmpty) {
+    //
+    // None on a day whose calories are its device's own activity level: that has
+    // counted the workout's minutes, heart rate or not.
+    if (metCalories == null &&
+        wake['calories'] != null &&
+        sessions.isNotEmpty) {
       var credited = 0.0;
       for (final s in sessions) {
         if (s['status'] != 'done') continue;
@@ -11170,6 +11193,7 @@ class DerivationEngine {
     List<List<int>> stepSpans = const [],
     int tonightSleepOnsetSec = 0,
     List<double> quietHrrHistory = const [],
+    MetCalories? metCalories,
   }) {
     final activeMin = _activeMinutes(daySub, sleepOnsetSec, sleepOffsetSec,
         tonightSleepOnsetSec: tonightSleepOnsetSec);
@@ -11284,7 +11308,9 @@ class DerivationEngine {
         : null;
     // `wakeDayEnergy`'s own gates, named. It returns a bare null, so the reason
     // has to be reconstructed from the same inputs it reads — in its order.
-    final caloriesAbsent = perMin.isEmpty
+    final caloriesAbsent = metCalories != null
+        ? metCalories.absent
+        : perMin.isEmpty
         ? needInputNote('wake_hr')
         // The whole energy pass is gated on having motion minutes to pro-rate
         // the basal floor over; a day with no accel never reaches it.
@@ -11418,6 +11444,11 @@ class DerivationEngine {
         caloriesWalking = energy.walking;
       }
     }
+    // A device's own activity level in place of that, with a value or without.
+    if (metCalories != null) {
+      calories = metCalories.kcal;
+      caloriesTotal = caloriesBasal = caloriesWalking = null;
+    }
     // Same peak, same smoothing as the pipeline's copy and as every workout
     // producer — see `hr_max.dart` and the note beside the pipeline's `hrStats`.
     // A bare max over raw 1 Hz let one PPG transient be the day's "Peak HR"
@@ -11452,7 +11483,9 @@ class DerivationEngine {
           'max_hr_used': ceilingAbsent,
         if (calories == null) 'calories': caloriesAbsent ?? kUnknownAbsenceNote,
         if (caloriesTotal == null)
-          'calories_total': caloriesAbsent ?? kUnknownAbsenceNote,
+          'calories_total': metCalories != null
+              ? kNoTotalFromMetNote
+              : caloriesAbsent ?? kUnknownAbsenceNote,
       },
       'calories': calories,
       'steps': steps,
@@ -12891,6 +12924,7 @@ class DerivationEngine {
       liveStepsReal: inp.liveStepsReal,
       liveStepsFromStrap: inp.liveStepsFromStrap,
       wearableSteps: inp.wearableSteps,
+      metCalories: inp.metCalories,
       counterProfile: inp.counterProfile,
       counterWearing: inp.counterWearing,
       dynHistoryDays: inp.dynHistoryDays,
@@ -13693,6 +13727,9 @@ class _DayBlocksInput {
   /// counter (`_writeSteps`). Read before the isolate, which has no handle.
   final int? wearableSteps;
 
+  /// See [DayBundleInput.metCalories].
+  final MetCalories? metCalories;
+
   /// The SAME resolution's credited spans, as `[startSec, endSec, steps]` —
   /// the walking-cadence energy term prices wake minutes off these (see
   /// `cadenceSpmForMinutes`). Credited, never raw rows, so a step the ladder
@@ -13769,6 +13806,7 @@ class _DayBlocksInput {
     this.counterWearing = Wearing.wrist,
     this.liveStepsFromStrap = 0,
     this.wearableSteps,
+    this.metCalories,
     this.stepSpans = const [],
     required this.dynFloorG,
     required this.dynHistoryDays,

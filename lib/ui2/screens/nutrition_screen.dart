@@ -20,9 +20,11 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../l10n/decimal_text.dart';
+import '../../l10n/display_text.dart';
 import '../../data/db.dart';
 import '../../data/day_label.dart';
 import '../../data/nutrition_store.dart';
+import '../../compute/onehz_pipeline.dart' show kNoTotalFromMetNote;
 import '../../models/metric.dart';
 import '../../data/journal_fields.dart';
 import '../../state/app_state.dart';
@@ -721,7 +723,10 @@ class _NutritionScreenState extends State<NutritionScreen> with RevisionReload {
                     ? (l?.nutritionNotMeasured ?? 'Not measured')
                     : '${_burned!.value!.round()}',
                 unit: _burned?.value == null ? '' : 'kcal',
-                sub: l?.nutritionExpenditureSub ?? 'TODAY, FROM HEART RATE AND YOUR PROFILE',
+                sub: _burned?.note == kNoTotalFromMetNote
+                    ? uiText(c, whyFromNote(kNoTotalFromMetNote) ?? '')
+                    : (l?.nutritionExpenditureSub ??
+                        'TODAY, FROM HEART RATE AND YOUR PROFILE'),
               ),
             ],
           ),

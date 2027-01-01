@@ -6872,7 +6872,7 @@
   "@healthBlurbActiveMin": {
     "description": "Explore catalogue one-line description for active minutes"
   },
-  "healthBlurbCalories": "พลังงานจากกิจกรรม คำนวณด้วยอัตราการเต้นหัวใจและโปรไฟล์",
+  "healthBlurbCalories": "พลังงานจากกิจกรรม คำนวณด้วยอัตราการเต้นหัวใจหรือระดับกิจกรรมของแหวน และโปรไฟล์",
   "@healthBlurbCalories": {
     "description": "Explore catalogue one-line description for calories"
   },
@@ -13895,6 +13895,7 @@
   "@supplementHeartRateToEnergyRegression1e01ee": {
     "description": "Presentation-only text for existing interface, exports or notifications."
   },
+  "supplementActiveEnergyFromActivityLevel": "คำนวณจากระดับกิจกรรมที่แหวนบันทึกไว้ทุกนาที เป็นจำนวนเท่าของขณะพัก โดยนำส่วนที่เกิน 1.5 ของแต่ละนาทีคูณกับน้ำหนักของคุณ ไม่ได้ใช้อัตราการเต้นหัวใจ และไม่บวกการออกกำลังกายเพิ่ม เพราะแหวนนับนาทีเหล่านั้นไปแล้ว เป็นค่าประมาณ",
   "supplementHighb1a595": "สูง",
   "@supplementHighb1a595": {
     "description": "Presentation-only text for existing interface, exports or notifications."
@@ -14043,6 +14044,8 @@
   "@supplementNoWakingHeartRateWase66108": {
     "description": "Presentation-only text for existing interface, exports or notifications."
   },
+  "supplementNoActivityLevelFromDevice": "วันนี้อุปกรณ์ของคุณไม่ได้บันทึกระดับกิจกรรม ซึ่งจำเป็นต่อการคำนวณค่านี้",
+  "supplementOnlyActiveEnergyFromDevice": "ระดับกิจกรรมของอุปกรณ์นี้ใช้คำนวณได้เฉพาะพลังงานจากกิจกรรม ไม่ใช่พลังงานของทั้งวัน",
   "supplementNocturnalHRDipf94b8c": "การลดลงของ HR ระหว่างคืน",
   "@supplementNocturnalHRDipf94b8c": {
     "description": "Presentation-only text for existing interface, exports or notifications."
@@ -15038,6 +15041,7 @@
   "wearableMethodDeviceHrvComposite": "อัตราการเต้นหัวใจขณะพักและค่า HRV ที่อุปกรณ์วัดเอง",
   "wearableMethodDeviceRmssd": "ค่า HRV ที่อุปกรณ์วัดเอง ตลอดคืนที่เรากำหนด",
   "wearableMethodRingBeats": "ช่วงเวลาระหว่างจังหวะหัวใจของอุปกรณ์เอง",
+  "wearableMethodDeviceMet": "ระดับกิจกรรมของอุปกรณ์เองและน้ำหนักของคุณ เป็นค่าประมาณ",
   "wearableUnlocksTitle": "สิ่งที่อุปกรณ์นี้ช่วยให้ใช้ได้",
   "wearableUnlocksOurs": "เราเป็นผู้วัด",
   "wearableUnlocksDevice": "ค่าของอุปกรณ์เอง พร้อมระบุที่มา",
@@ -15303,6 +15307,7 @@
       }
     }
   },
+  "wearableWhyNoActivityLevelOrWeight": "{device} ของคุณไม่ได้ส่งระดับกิจกรรม หรือโปรไฟล์ของคุณไม่มีน้ำหนัก",
   "wearableWhyNoWake": "{device} ของคุณไม่รายงานการตื่น และเรายังระบุการตื่นจากอัตราการเต้นหัวใจรายนาทีไม่ได้",
   "@wearableWhyNoWake": {
     "placeholders": {

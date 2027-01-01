@@ -30,7 +30,7 @@ import '../../data/day_label.dart';
 import '../../data/db.dart';
 import '../crossday_pipeline.dart' show buildCrossDayBundle;
 import '../derivation_engine.dart' show DerivationEngine, kAlgoVersion, runCancellableIsolate;
-import '../onehz_pipeline.dart' show kDeviceRmssdHrvSource;
+import '../onehz_pipeline.dart' show MetCalories, kDeviceRmssdHrvSource;
 import '../substrate.dart';
 import '../vendor_sleep.dart';
 import 'colmi_inputs.dart';
@@ -115,6 +115,7 @@ enum Why {
   notDecoded,
   beatsNotSeparated,
   noNightReading,
+  noActivityLevelOrWeight,
 }
 
 /// Device value names (`observation.vendor_key`, or `key` for the counts a
@@ -703,6 +704,17 @@ Future<int?> wearableDaySteps(Substrate daySub, String date) async {
       : LocalDb.deviceDaySteps(active.$1, date);
 }
 
+/// The active calories on [date] when [daySub] is the day of a wearable whose own
+/// activity level they come from (an Oura: [ouraMetCalories]), with a value or the
+/// reason for none. Null on every other day: those come from heart rate.
+Future<MetCalories?> wearableMetCalories(
+    Substrate daySub, String date, double? weightKg) async {
+  if (daySub.deviceFamily != kOuraFamily) return null;
+  // A day the ring was off, with a strap's session on it, names no device.
+  final id = daySub.deviceIds.singleOrNull ?? (await activeWearable())?.$1;
+  return ouraMetCalories(id, date, weightKg);
+}
+
 /// Whether paired device [deviceId]'s adapter has its flag on (rule R6).
 Future<bool> deviceFlagOn(String? deviceId) async {
   if (deviceId == null) return false;
@@ -1269,10 +1281,15 @@ Map<String, dynamic> withoutWearableEstimates(Map<String, dynamic> b) {
   final provisional =
       ((b['clinical'] as Map?)?['readiness_composite'] as Map?)?['provisional'] ==
           true;
+  // An Oura's day stored before its calories came off the ring's activity level.
+  final hrCalories = family == kOuraFamily && ouraCalories(b) == null;
   final out = {
     ...b,
-    'scalars': {...scalars}..removeWhere(
-        (k, _) => est('$k') || (k == 'readiness' && provisional)),
+    'scalars': {...scalars}..removeWhere((k, _) =>
+        est('$k') ||
+        (k == 'readiness' && provisional) ||
+        (k == 'calories' && hrCalories) ||
+        (k == 'calories_total' && family == kOuraFamily)),
   };
   final series = b['series'];
   if (series is Map) {

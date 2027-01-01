@@ -500,6 +500,12 @@ String localizedText(AppLocalizations? l, String text) {
     "No sleep" => l.homeRingNoSleep,
     "No strain" => l.homeRingNoStrain,
     "No target yet" => l.supplementNoTargetYeta4b21a,
+    "Your device recorded no activity level on this day, and this is worked out from it." =>
+      l.supplementNoActivityLevelFromDevice,
+    "From this device's activity level only active energy is worked out, not the whole day's." =>
+      l.supplementOnlyActiveEnergyFromDevice,
+    "From the activity level your ring keeps for every minute, as a multiple of rest: what each minute has above 1.5, times your weight. Heart rate is not used, and a workout is not added on top, because the ring has counted its minutes already. An estimate." =>
+      l.supplementActiveEnergyFromActivityLevel,
     "No waking heart rate was recorded for this day." =>
       l.supplementNoWakingHeartRateWase66108,
     "Overnight HR dip" => l.supplementNocturnalHRDipf94b8c,

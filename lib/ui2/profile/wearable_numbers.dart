@@ -19,6 +19,7 @@ import '../../ble/adapters/_registry.dart'
 import '../../ble/session_link.dart' show SessionLink;
 import '../../compute/inputs/canonical.dart';
 import '../../compute/inputs/validation_bands.dart' show kTruthBandRows;
+import '../../compute/onehz_pipeline.dart' show kDeviceMetMethod;
 import '../../data/day_label.dart' show todayLabel;
 import '../../data/db.dart' show LocalDb;
 import '../../l10n/app_localizations.dart';
@@ -201,6 +202,7 @@ String? methodText(AppLocalizations l, String? method) => switch (method) {
   kDeviceRmssdMethod => l.wearableMethodDeviceRmssd,
   'hr_1min_zone_minutes' => l.wearableMethodZoneMinutes,
   'steps_5min' => l.wearableMethodActivity,
+  kDeviceMetMethod => l.wearableMethodDeviceMet,
   _ => null,
 };
 
@@ -243,6 +245,8 @@ String whyText(AppLocalizations l, String? reason, String device) =>
       Why.notDecoded => l.wearableWhyNotDecoded(device),
       Why.beatsNotSeparated => l.wearableWhyBeatsNotSeparated(device),
       Why.noNightReading => l.wearableWhyNoNightReading(device),
+      Why.noActivityLevelOrWeight =>
+        l.wearableWhyNoActivityLevelOrWeight(device),
     };
 
 /// [v] in [row]'s unit, as (number, unit). [device] marks the device's own

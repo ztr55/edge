@@ -302,6 +302,10 @@ class OuraAdapter extends BandAdapter {
   /// movement during sleep, waiting for an origin. Same lifecycle as [_held].
   final List<(int ds, double deg)> _heldAngles = [];
 
+  /// Activity levels per minute waiting for an origin, the last one ending as the
+  /// record was written. Same lifecycle as [_held].
+  final List<(int ds, List<double> met)> _heldMet = [];
+
   /// Hypnogram pages waiting for an origin, keyed by (sleep period, page
   /// index). Same lifecycle as [_held]. `0x4e` and `0x5a` are pages of ONE
   /// buffer, so a later page with the same index REPLACES the earlier one
@@ -663,6 +667,7 @@ class OuraAdapter extends BandAdapter {
             for (final h in _heldBedtimes) h.$1,
             for (final h in _heldMovement) h.$1,
             for (final h in _heldAngles) h.$1,
+            for (final h in _heldMet) h.$1,
             for (final h in _heldStages.values) h.$1,
           ]) {
             if (ds < persist) persist = ds;
@@ -1063,6 +1068,7 @@ class OuraAdapter extends BandAdapter {
         _heldBedtimes.clear();
         _heldMovement.clear();
         _heldAngles.clear();
+        _heldMet.clear();
         _heldStages.clear();
         _anchorFromRun = false;
         _anchorBoot = null;
@@ -1163,9 +1169,11 @@ class OuraAdapter extends BandAdapter {
           // This record's own steps. Stamped inside its last minute, not at its
           // end, so one that ends at midnight stays on its day.
           final a = decodeActivityInfo(e);
-          if (a != null && a.steps > 0) {
+          if (a == null) break;
+          if (a.steps > 0) {
             _heldValues.add((e.tsDs - 600, 'steps', a.steps, 'steps'));
           }
+          _heldMet.add((e.tsDs, a.met));
         case kOuraEvtBedtimePeriod:
           // Time in bed, not sleep. Rests of minutes are banked too; what may
           // be a night is the reader's question (`vendorNightRejection`).
@@ -1340,6 +1348,13 @@ class OuraAdapter extends BandAdapter {
       ));
     }
     _heldAngles.clear();
+    for (final (ds, met) in _heldMet) {
+      for (final (sec, x) in ouraMetMinutes(msOf(ds) ~/ 1000, met)) {
+        samples.add(NeutralSample(
+            anchor: TimeAnchor.measured, tsEpoch: sec, activityMet: x));
+      }
+    }
+    _heldMet.clear();
     // A page's stage minutes are stamped at the page's own decisecond, the
     // one stamp no batch boundary, interrupted sync or re-read can move: a
     // re-read page REPLACEs its own row. Stamped at a period's last page
@@ -1385,6 +1400,13 @@ const Map<InputSignal, Duration> kOuraSignals = {
   InputSignal.deviceHrv: Duration(minutes: 5),
   InputSignal.deviceSpo2: Duration(seconds: 1),
 };
+
+/// Each minute of an activity record that ended at [endSec], oldest first, with its
+/// level: stamped in its middle, so that one over midnight is split where the day is.
+List<(int sec, double met)> ouraMetMinutes(int endSec, List<double> met) => [
+      for (final (i, x) in met.indexed)
+        (endSec - (met.length - 1 - i) * 60 - 30, x),
+    ];
 
 /// A heart rate a heart has: anything else is a reading of nothing, or a
 /// layout read wrong.

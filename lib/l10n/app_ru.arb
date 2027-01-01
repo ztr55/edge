@@ -3233,7 +3233,7 @@
   "healthBlurbSpo2": "Собственное измерение вашего устройства, не рассчитано здесь",
   "healthBlurbSteps": "Подсчитано шагомером, без моделирования",
   "healthBlurbActiveMin": "Минуты движения, не обязательно ходьбы",
-  "healthBlurbCalories": "Активная энергия по пульсу и вашему профилю",
+  "healthBlurbCalories": "Активная энергия по пульсу или по уровню активности кольца и вашему профилю",
   "healthBlurbStrain": "Сердечно-сосудистая нагрузка за день, 0–21",
   "healthBlurbTrimp": "Очки без предела; Нагрузка — то же по шкале 0–21",
   "healthBlurbSkinTemp": "Отклонение от ваших недавних ночей",
@@ -6781,6 +6781,7 @@
   "supplementHealthAlerts1de231": "Уведомления о здоровье",
   "supplementHeartRateRecoveryfdc20e": "Восстановление пульса",
   "supplementHeartRateToEnergyRegression1e01ee": "Регрессионная оценка энергии по пульсу во время бодрствования с учётом веса, возраста и пола. Это оценка, чувствительная ко всем трём параметрам.",
+  "supplementActiveEnergyFromActivityLevel": "По уровню активности, который кольцо хранит для каждой минуты, в кратных покою: всё, что в минуте выше 1,5, умножается на ваш вес. Пульс не используется, а тренировка не добавляется сверху, потому что кольцо уже учло её минуты. Это оценка.",
   "supplementHighb1a595": "Высокая",
   "supplementHowFarSleepingHeartRatee471ae": "Насколько пульс во сне ниже среднего во время бодрствования.",
   "supplementHowWasToday812df3": "Как прошёл день?",
@@ -6818,6 +6819,8 @@
   "supplementNoReadiness723eb1": "Нет восстановления",
   "supplementNoTargetYeta4b21a": "Цели пока нет",
   "supplementNoWakingHeartRateWase66108": "За этот день нет записи пульса во время бодрствования.",
+  "supplementNoActivityLevelFromDevice": "В этот день устройство не записало уровень активности, а он нужен для расчёта.",
+  "supplementOnlyActiveEnergyFromDevice": "По уровню активности этого устройства рассчитывается только активная энергия, а не расход за весь день.",
   "supplementNocturnalHRDipf94b8c": "Ночное снижение пульса",
   "supplementNocturnalDippingLiteraturePersonalBaseline63f775": "Исследования ночного снижения; личный базовый уровень",
   "supplementNocturnalHeartRateMinimumPersonal5237e7": "Ночной минимум пульса; личный базовый уровень, а не популяционный",
@@ -7267,6 +7270,7 @@
   "wearableMethodDeviceHrvComposite": "пульс в покое и собственные измерения ВСР устройства",
   "wearableMethodDeviceRmssd": "собственные измерения ВСР устройства за нашу ночь",
   "wearableMethodRingBeats": "его собственные интервалы между ударами",
+  "wearableMethodDeviceMet": "его собственный уровень активности и ваш вес, оценка",
   "wearableMethodSkinTemp": "температура кожи",
   "wearableMethodStrap": "нагрудный датчик, каждую секунду",
   "wearableMethodStrapBeats": "интервалы между ударами с нагрудного датчика",
@@ -7353,6 +7357,14 @@
   "wearableWhyNoDeviceResp": "Устройство {device} не дало частоту дыхания",
   "wearableWhyNoDeviceSpo2": "Устройство {device} не дало уровень кислорода в крови",
   "wearableWhyNoDeviceSteps": "Устройство {device} не дало счётчик шагов",
+  "wearableWhyNoActivityLevelOrWeight": "Устройство {device} не дало уровень активности, или в профиле нет веса",
+  "@wearableWhyNoActivityLevelOrWeight": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  },
   "wearableWhyNoDeviceStress": "Устройство {device} не дало стресс",
   "wearableWhyNoHrDip": "Ночью пульс не снижался устойчиво",
   "wearableWhyNoMovementData": "Нужны данные о движении, которых устройство {device} не даёт",

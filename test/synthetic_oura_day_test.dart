@@ -263,9 +263,11 @@ void main() {
       }
     }
     expect(cells['steps']!['reason'], Why.noDeviceSteps.name);
-    for (final r in ['movement', 'naps', 'strain', 'calories']) {
+    for (final r in ['movement', 'naps', 'strain']) {
       expect(cells[r]!['reason'], Why.notDecoded.name, reason: r);
     }
+    // This ring sent no activity level.
+    expect(cells['calories']!['reason'], Why.noActivityLevelOrWeight.name);
 
     // Ours off its 5-minute HR, as on the other rings.
     expect(cells['resting_hr']!['method'], 'hr_5min');
@@ -343,7 +345,7 @@ void main() {
         expect(value, 'unavailable', reason: key);
       }
     }
-    for (final k in ['strain', 'calories', 'irregular_rhythm_flag']) {
+    for (final k in ['strain', 'irregular_rhythm_flag']) {
       if (classes.containsKey(k)) expect(classes[k], 'unavailable', reason: k);
     }
     expect(classes['rhr'], 'ours');
@@ -506,5 +508,6 @@ void main() {
     expect(caps['hrv'], MetricClass.ours);
     expect(caps['spo2'], MetricClass.device);
     expect(caps['steps'], MetricClass.ours);
+    expect(caps['calories'], MetricClass.estimated);
   });
 }
