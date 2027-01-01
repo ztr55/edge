@@ -8,7 +8,7 @@ void main() {
   test('ED-2b adoption and workout rest repin name their output changes', () {
     expect(kAlgoVersion, 157);
     // #116 steadyRestingHr moves strain, so 142.
-    expect(kAnalyticsPin, 'ab62910fca2f77c8cdf43c89164965e1c7579c0b');
+    expect(kAnalyticsPin, 'e8c1839bf1d6858affacf5867d325c4410d0b34f');
     final src = File('lib/compute/derivation_engine.dart').readAsStringSync();
     final at = src.indexOf('// 121 → 122');
     expect(at, isNonNegative);

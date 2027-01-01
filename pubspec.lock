@@ -1057,8 +1057,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "ab62910fca2f77c8cdf43c89164965e1c7579c0b"
-      resolved-ref: "ab62910fca2f77c8cdf43c89164965e1c7579c0b"
+      ref: e8c1839bf1d6858affacf5867d325c4410d0b34f
+      resolved-ref: e8c1839bf1d6858affacf5867d325c4410d0b34f
       url: "https://github.com/ztr55/analytics.git"
     source: git
     version: "1.0.0"
