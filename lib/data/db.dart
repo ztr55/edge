@@ -265,17 +265,18 @@ List<T> _sessionWindowRowsFor<T extends Map<String, Object?>>(
 const String kPrimaryBandSourceSql = 'source IS NULL';
 
 /// SQL fragment leaving out the `decoded_onehz` rows that hold nothing but a
-/// device's own movement: its level, or its highest change of angle. Such a row says
-/// the device logged a step, not that a heart rate or a temperature reached us at
-/// that second, and it runs on through hours that have neither: counted as the
-/// newest reading, it makes a night look over, and a sync look further along, than
-/// it is.
+/// device's own movement: its level, its highest change of angle, or its activity
+/// level. Such a row says the device logged a step or a minute, not that a heart
+/// rate or a temperature reached us at that second, and it runs on through hours
+/// that have neither: counted as the newest reading, it makes a night look over,
+/// and a sync look further along, than it is.
 ///
 /// For the reads that take ANY row as evidence; one that names its column
 /// (`hr > 0`) needs none. A second with beats has a row too, empty but for them,
 /// and still counts.
 const String kReadingRowSql =
-    '((dev_movement_level IS NULL AND dev_max_angle_deg IS NULL) '
+    '((dev_movement_level IS NULL AND dev_max_angle_deg IS NULL '
+    'AND dev_met IS NULL) '
     'OR hr IS NOT NULL OR skin_temp_c IS NOT NULL '
     'OR dev_rmssd_ms IS NOT NULL OR dev_resp_brpm IS NOT NULL '
     'OR EXISTS (SELECT 1 FROM decoded_rr r WHERE r.device_id = '
@@ -2091,6 +2092,10 @@ class LocalDb {
       // ([NeutralSample.maxAngleDeg]). Alone on its row as often, and left out the
       // same way.
       'dev_max_angle_deg': 'REAL',
+      // Its OWN activity level for the minute this second lies in, a multiple of
+      // rest ([NeutralSample.activityMet]). Alone on its row as often, and left out
+      // the same way.
+      'dev_met': 'REAL',
     };
     final have = await _columnsOf(db, 'decoded_onehz');
     if (have.isEmpty) return; // table not created yet — the DDL carries them
@@ -8337,6 +8342,7 @@ class LocalDb {
         'dev_resp_brpm': n.deviceRespBrpm,
         'dev_movement_level': n.movementLevel,
         'dev_max_angle_deg': n.maxAngleDeg,
+        'dev_met': n.activityMet,
         'device_family': deviceFamily,
         'source': deviceFamily,
       },
@@ -8349,10 +8355,11 @@ class LocalDb {
       'dev_resp_brpm = COALESCE(?, dev_resp_brpm), '
       'dev_movement_level = COALESCE(?, dev_movement_level), '
       'dev_max_angle_deg = COALESCE(?, dev_max_angle_deg), '
+      'dev_met = COALESCE(?, dev_met), '
       'rec_ts = ?, counter = 0, '
       'device_family = ?, source = ? WHERE device_id = ? AND ts_ms = ?',
       [n.hr, n.skinTempC, n.deviceRmssdMs, n.deviceRespBrpm, n.movementLevel,
-          n.maxAngleDeg, recTs, deviceFamily, deviceFamily, deviceId, recTs * 1000],
+          n.maxAngleDeg, n.activityMet, recTs, deviceFamily, deviceFamily, deviceId, recTs * 1000],
     );
     var ops = 2;
     // A sample with no heart side (a temperature record) leaves the second's

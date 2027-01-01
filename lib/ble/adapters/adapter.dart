@@ -181,6 +181,11 @@ class NeutralSample {
   /// without one is never 0.
   final double? maxAngleDeg;
 
+  /// The device's OWN activity level for the minute this second lies in, as a
+  /// multiple of rest (MET); or null when it named none. It lands in
+  /// `decoded_onehz.dev_met`; rest is a reading, so a minute without one is never 0.
+  final double? activityMet;
+
   /// Anything the band emitted that we do not have a column for, under the
   /// band's OWN name for it (owner rulings R1-R3: capture everything, decide
   /// what to do with it later). Never an input to a derivation, never in a
@@ -210,6 +215,7 @@ class NeutralSample {
     this.deviceRespBrpm,
     this.movementLevel,
     this.maxAngleDeg,
+    this.activityMet,
     this.vendor = const <String, Object?>{},
     this.beatTsMs,
     this.gapMs = 0,

@@ -269,6 +269,34 @@ void main() {
     expect(await LocalDb.newestReadingSec('helio-1'), 1750000400);
   });
 
+  test("a device's own activity level merges onto its second, and is no reading "
+      'alone', () async {
+    Future<void> write(List<NeutralSample> n) => LocalDb.commitSyncBatch(
+        const [], const [],
+        deviceId: 'helio-1', deviceFamily: 'helio_strap', neutrals: n);
+    const hr = NeutralSample(
+        anchor: TimeAnchor.measured, tsEpoch: 1750000500, hr: 55, rrMs: [1090]);
+    await write(const [hr]);
+    await write(const [
+      NeutralSample(
+          anchor: TimeAnchor.measured, tsEpoch: 1750000500, activityMet: .9),
+      NeutralSample(
+          anchor: TimeAnchor.measured, tsEpoch: 1750000560, activityMet: 4.2),
+    ]);
+    await write(const [hr]);
+    final db = await LocalDb.instance;
+    final rows = await db.query('decoded_onehz',
+        where: "device_id = 'helio-1' AND ts_ms >= 1750000500000",
+        orderBy: 'ts_ms');
+    expect([for (final r in rows) (r['hr'], r['dev_met'])],
+        [(55, .9), (null, 4.2)]);
+    expect(
+        await db.query('decoded_rr',
+            where: "device_id = 'helio-1' AND ts_ms = 1750000500000"),
+        hasLength(1));
+    expect(await LocalDb.newestReadingSec('helio-1'), 1750000500);
+  });
+
   test('a re-read still wins per field it carries', () async {
     Future<void> write(List<NeutralSample> n) => LocalDb.commitSyncBatch(
         const [], const [],
